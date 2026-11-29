@@ -1,8 +1,12 @@
 import Phaser from "phaser";
 import { BattleScene } from "./scenes/BattleScene";
 import { BootScene } from "./scenes/BootScene";
+import { ChoiceScene } from "./scenes/ChoiceScene";
 import { MapScene } from "./scenes/MapScene";
-import { TitleScene } from "./scenes/TitleScene";
+import { MenuScene } from "./scenes/MenuScene";
+import { RosterScene } from "./scenes/RosterScene";
+import { SummaryScene } from "./scenes/SummaryScene";
+import { WalkScene } from "./scenes/WalkScene";
 
 export const GAME_WIDTH = 1280;
 export const GAME_HEIGHT = 720;
@@ -19,6 +23,6 @@ export function createGame(parent: string | HTMLElement): Phaser.Game {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
-    scene: [BootScene, TitleScene, MapScene, BattleScene],
+    scene: [BootScene, MenuScene, RosterScene, MapScene, WalkScene, BattleScene, ChoiceScene, SummaryScene],
   });
 }

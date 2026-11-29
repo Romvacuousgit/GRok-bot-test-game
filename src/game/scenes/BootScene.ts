@@ -1,7 +1,5 @@
 import Phaser from "phaser";
-import { createNewSave, type SaveData } from "../../sim";
-import { createLocalStorageSaveStore } from "../../storage/localStorageSave";
-import { SAVE_REGISTRY_KEY } from "../saveRegistry";
+import { bootSave, commit } from "../session";
 import { SCENE_KEYS } from "../sceneKeys";
 
 export class BootScene extends Phaser.Scene {
@@ -10,22 +8,16 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.registry.set(SAVE_REGISTRY_KEY, loadSave());
-    this.scene.start(SCENE_KEYS.title);
-  }
-}
-
-function loadSave(): SaveData {
-  try {
-    const store = createLocalStorageSaveStore(window.localStorage);
-    const existing = store.load();
-    if (existing) {
-      return existing;
+    const save = bootSave();
+    commit(this, save);
+    if (save.run?.status === "active") {
+      this.scene.start(SCENE_KEYS.map);
+      return;
     }
-    const fresh = createNewSave();
-    store.save(fresh);
-    return fresh;
-  } catch {
-    return createNewSave();
+    if (save.run?.status === "won" || save.run?.status === "lost") {
+      this.scene.start(SCENE_KEYS.summary);
+      return;
+    }
+    this.scene.start(SCENE_KEYS.menu);
   }
 }

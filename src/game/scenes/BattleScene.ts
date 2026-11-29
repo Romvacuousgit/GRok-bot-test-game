@@ -1,199 +1,338 @@
 import Phaser from "phaser";
-import { createStubBattleInput } from "../../data";
-import { resolveBattle, type BattleEvent, type BattleLog, type CardInstance, type SideId } from "../../sim";
+import { cardInfo } from "../../data";
+import { settleBattle } from "../../flow/play";
+import type { BattleEvent, CardSnap, SideId } from "../../sim";
 import { SCENE_KEYS } from "../sceneKeys";
+import { commit, readNav, readSave, setNav } from "../session";
 import { theme } from "../theme";
-import { addButton, fillBackground } from "../ui";
+import { button, fillBackground } from "../ui";
 
-type Slot = {
-  name: string;
+interface Actor {
+  card: CardSnap;
+  side: SideId;
+  root: Phaser.GameObjects.Container;
   body: Phaser.GameObjects.Rectangle;
-  hpText: Phaser.GameObjects.Text;
-};
+  stats: Phaser.GameObjects.Text;
+}
 
-const STEP_MS = 420;
+interface View {
+  walk: Record<SideId, (CardSnap | null)[]>;
+  gy: Record<SideId, CardSnap[]>;
+}
 
 export class BattleScene extends Phaser.Scene {
-  private log: BattleLog | null = null;
-  private readonly slots = new Map<string, Slot>();
-  private cursor = 0;
-  private status: Phaser.GameObjects.Text | null = null;
-  private stepTimer: Phaser.Time.TimerEvent | null = null;
+  private fast = false;
+  private timer: Phaser.Time.TimerEvent | null = null;
 
   constructor() {
     super(SCENE_KEYS.battle);
   }
 
   create(): void {
-    this.slots.clear();
-    this.cursor = 0;
-    this.stepTimer = null;
-
+    const nav = readNav(this);
+    if (!nav || nav.kind !== "battle") {
+      this.scene.start(SCENE_KEYS.map);
+      return;
+    }
     fillBackground(this);
-    const input = createStubBattleInput();
-    const log = resolveBattle(input.sideA, input.sideB, input.seed);
-    this.log = log;
-
-    const { width, height } = this.scale;
-    this.add
-      .text(width / 2, 42, "Battle", {
-        fontFamily: theme.displayFont,
-        fontSize: "42px",
-        color: theme.ink,
-      })
-      .setOrigin(0.5);
-    this.add
-      .text(width / 2, 84, `Seed ${log.seed}. Placeholder resolver.`, {
+    const outcome = nav.outcome;
+    const view = emptyView();
+    const actors = new Map<string, Actor>();
+    let cursor = 0;
+    let finished = false;
+    let wrapped = false;
+    const status = this.add
+      .text(640, 560, "The fight begins.", {
         fontFamily: theme.uiFont,
         fontSize: "18px",
-        color: theme.muted,
-      })
-      .setOrigin(0.5);
-
-    this.addLabel("Side B", 128);
-    this.addLabel("Side A", 372);
-    this.drawSide("B", input.sideB.cards, 210);
-    this.drawSide("A", input.sideA.cards, 454);
-
-    this.status = this.add
-      .text(width / 2, 590, "Replaying the log.", {
-        fontFamily: theme.uiFont,
-        fontSize: "20px",
         color: theme.ink,
         align: "center",
-        wordWrap: { width: 960 },
+        wordWrap: { width: 980 },
       })
       .setOrigin(0.5);
-
-    addButton(this, width / 2 - 140, height - 52, "Replay", () => {
-      this.scene.restart();
+    this.add.text(48, 200, "Side B", { fontFamily: theme.uiFont, fontSize: "16px", color: theme.muted }).setOrigin(0, 0.5);
+    this.add.text(48, 390, "Side A", { fontFamily: theme.uiFont, fontSize: "16px", color: theme.muted }).setOrigin(0, 0.5);
+    const gyText = this.add.text(48, 490, "", {
+      fontFamily: theme.uiFont,
+      fontSize: "15px",
+      color: theme.ink,
+      wordWrap: { width: 1180 },
     });
-    addButton(this, width / 2 + 140, height - 52, "Map", () => {
-      this.scene.start(SCENE_KEYS.map);
-    });
 
-    this.stepTimer = this.time.addEvent({
-      delay: STEP_MS,
+    const render = (animate: boolean): void => {
+      const seen = new Set<string>();
+      (["A", "B"] as const).forEach((side) => {
+        view.walk[side].forEach((card, slot) => {
+          if (!card) {
+            return;
+          }
+          seen.add(card.instanceId);
+          const actor = ensure(card, side);
+          actor.stats.setText(`${actor.card.attack}/${actor.card.health}`);
+          move(actor, walkX(side, slot), side === "A" ? 390 : 200, animate);
+          actor.root.setAlpha(card.health <= 0 ? 0.35 : 1);
+        });
+      });
+      for (const [id, actor] of actors) {
+        if (!seen.has(id)) {
+          actor.root.destroy();
+          actors.delete(id);
+        }
+      }
+      gyText.setText(
+        `Graveyard A, top last\n${names(view.gy.A)}\n\nGraveyard B, top last\n${names(view.gy.B)}`,
+      );
+    };
+
+    const ensure = (card: CardSnap, side: SideId): Actor => {
+      const existing = actors.get(card.instanceId);
+      if (existing) {
+        existing.card = card;
+        return existing;
+      }
+      const body = this.add.rectangle(0, 0, 108, 78, side === "A" ? theme.sideA : theme.sideB).setStrokeStyle(2, theme.stroke);
+      const title = this.add
+        .text(0, -16, cardInfo(card.cardId).name, {
+          fontFamily: theme.uiFont,
+          fontSize: "13px",
+          color: theme.ink,
+          align: "center",
+          wordWrap: { width: 100 },
+        })
+        .setOrigin(0.5);
+      const stats = this.add
+        .text(0, 18, `${card.attack}/${card.health}`, { fontFamily: theme.uiFont, fontSize: "18px", color: theme.ink })
+        .setOrigin(0.5);
+      const root = this.add.container(640, 360, [body, title, stats]);
+      const actor = { card, side, root, body, stats };
+      actors.set(card.instanceId, actor);
+      return actor;
+    };
+
+    const apply = (event: BattleEvent): void => {
+      if (event.type === "start") {
+        view.walk.A = event.sideA.walk;
+        view.walk.B = event.sideB.walk;
+        view.gy.A = event.sideA.graveyard;
+        view.gy.B = event.sideB.graveyard;
+        status.setText(`Seed ${event.seed}.`);
+      } else if (event.type === "swap") {
+        const row = view.walk[event.side];
+        const from = row[event.fromSlot] ?? null;
+        row[event.fromSlot] = row[event.toSlot] ?? null;
+        row[event.toSlot] = from;
+        status.setText(`Side ${event.side} swaps slot ${event.fromSlot} with slot ${event.toSlot}.`);
+      } else if (event.type === "compact") {
+        view.walk[event.side] = event.walkInstanceIds.map((id) => findCard(view, event.side, id));
+        status.setText(`Side ${event.side} steps up.`);
+      } else if (event.type === "hit") {
+        const card = findById(view, event.targetId);
+        if (card) {
+          card.health = event.remainingHealth;
+        }
+        const actor = actors.get(event.targetId);
+        actor?.body.setFillStyle(0x8d2f2f);
+        this.time.delayedCall(120, () => {
+          if (actor?.body.active) {
+            actor.body.setFillStyle(actor.side === "A" ? theme.sideA : theme.sideB);
+          }
+        });
+        status.setText(`${cardInfo(actors.get(event.sourceId)?.card.cardId ?? "").name || "A creature"} deals ${event.damage}. ${event.remainingHealth} health left.`);
+      } else if (event.type === "statChange") {
+        const card = findById(view, event.instanceId);
+        if (card) {
+          if (event.attack !== undefined) {
+            card.attack = event.attack;
+          }
+          if (event.health !== undefined) {
+            card.health = event.health;
+          }
+          if (event.maxHealth !== undefined) {
+            card.maxHealth = event.maxHealth;
+          }
+        }
+      } else if (event.type === "sentToGraveyard") {
+        const card = takeFromWalk(view, event.side, event.instanceId);
+        if (card) {
+          view.gy[event.side].push(card);
+        }
+        status.setText(`${cardInfo(event.cardId).name} goes to the Graveyard.`);
+      } else if (event.type === "revive") {
+        const pool = event.toSlot < 0 ? view.gy[event.side] : view.gy[event.side];
+        const index = pool.findIndex((card) => card.instanceId === event.instanceId);
+        const fromGy = index >= 0 ? pool.splice(index, 1)[0] : takeFromWalk(view, event.side, event.instanceId);
+        if (fromGy) {
+          fromGy.health = event.health;
+          if (event.toSlot >= 0) {
+            view.walk[event.side][event.toSlot] = fromGy;
+          }
+        }
+        status.setText(`${cardInfo(event.cardId).name} revives at ${event.health}.`);
+      } else if (event.type === "consumeGraveyard") {
+        const pile = view.gy[event.side];
+        const index = pile.findIndex((card) => card.instanceId === event.instanceId);
+        if (index >= 0) {
+          pile.splice(index, 1);
+        }
+        status.setText(`${cardInfo(event.consumedCardId).name} leaves the Graveyard.`);
+      } else if (event.type === "clash") {
+        const frontA = view.walk.A[0];
+        const frontB = view.walk.B[0];
+        if (frontA) {
+          frontA.attack = event.atkA;
+        }
+        if (frontB) {
+          frontB.attack = event.atkB;
+        }
+        status.setText(
+          `Exchange ${event.exchange}. Side A ${event.skipA ? "deals 0" : `deals ${event.atkA}`}. Side B ${event.skipB ? "deals 0" : `deals ${event.atkB}`}.`,
+        );
+      } else if (event.type === "faint") {
+        status.setText(`${cardInfo(event.cardId).name} faints.`);
+      } else if (event.type === "trick" || event.type === "ability") {
+        status.setText(event.text);
+      } else if (event.type === "becomeFront") {
+        status.setText(`${cardInfo(actors.get(event.instanceId)?.card.cardId ?? "").name || "The Front"} becomes the Front.`);
+      } else if (event.type === "stall") {
+        status.setText(`Exchange ${event.exchange}. Nothing happens.`);
+      } else if (event.type === "end") {
+        finished = true;
+        status.setText(event.result === "draw" ? "Draw." : `Side ${event.result} wins.`);
+      }
+      render(event.type === "compact" || event.type === "swap" || event.type === "becomeFront");
+    };
+
+    const step = (): void => {
+      const event = outcome.log[cursor];
+      if (!event) {
+        finish();
+        return;
+      }
+      cursor += 1;
+      apply(event);
+      if (event.type === "end") {
+        finish();
+      }
+    };
+
+    const finish = (): void => {
+      if (wrapped) {
+        return;
+      }
+      wrapped = true;
+      if (this.timer) {
+        this.timer.remove(false);
+        this.timer = null;
+      }
+      finished = true;
+      while (cursor < outcome.log.length) {
+        const event = outcome.log[cursor];
+        if (!event) {
+          break;
+        }
+        cursor += 1;
+        apply(event);
+      }
+      button(this, 980, 660, 220, 48, "Continue", () => {
+        const settled = settleBattle(readSave(this), nav.nodeId, outcome, nav.reward);
+        if (settled.draft) {
+          setNav(this, {
+            kind: "draft",
+            nodeId: nav.nodeId,
+            cardIds: settled.draft,
+            note: `Choose 1 of 3. You gained ${nav.reward === "elite" ? 4 : 2} tokens.`,
+            pending: settled.save,
+          });
+          this.scene.start(SCENE_KEYS.choice);
+          return;
+        }
+        const next = settled.save;
+        commit(this, next);
+        this.scene.start(next.run?.status === "active" ? SCENE_KEYS.map : SCENE_KEYS.summary);
+      });
+    };
+
+    button(this, 430, 660, 140, 44, "Faster", () => {
+      this.fast = !this.fast;
+    });
+    button(this, 620, 660, 140, 44, "Skip", () => finish());
+
+    this.timer = this.time.addEvent({
+      delay: 460,
       loop: true,
       callback: () => {
-        this.playNext();
+        if (finished) {
+          return;
+        }
+        step();
+        if (this.fast && !finished) {
+          step();
+        }
       },
     });
-
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.stepTimer?.remove(false);
-      this.stepTimer = null;
-    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.timer?.remove(false));
   }
+}
 
-  private addLabel(label: string, y: number): void {
-    this.add
-      .text(this.scale.width / 2, y, label, {
-        fontFamily: theme.uiFont,
-        fontSize: "16px",
-        color: theme.muted,
-      })
-      .setOrigin(0.5);
+function emptyView(): View {
+  return {
+    walk: { A: [null, null, null, null], B: [null, null, null, null] },
+    gy: { A: [], B: [] },
+  };
+}
+
+function walkX(side: SideId, slot: number): number {
+  return side === "A" ? 500 - slot * 112 : 780 + slot * 112;
+}
+
+function move(actor: Actor, x: number, y: number, animate: boolean): void {
+  if (!animate) {
+    actor.root.setPosition(x, y);
+    return;
   }
+  actor.root.scene.tweens.add({ targets: actor.root, x, y, duration: 180 });
+}
 
-  private drawSide(side: SideId, cards: readonly CardInstance[], y: number): void {
-    const fill = side === "A" ? theme.sideA : theme.sideB;
-    cards.forEach((card, index) => {
-      const x = 295 + index * 230;
-      const body = this.add.rectangle(x, y, 180, 112, fill).setStrokeStyle(2, theme.stroke);
-      this.add
-        .text(x, y - 22, card.name, {
-          fontFamily: theme.uiFont,
-          fontSize: "18px",
-          color: theme.ink,
-        })
-        .setOrigin(0.5);
-      const hpText = this.add
-        .text(x, y + 18, String(card.health), {
-          fontFamily: theme.uiFont,
-          fontSize: "28px",
-          color: theme.ink,
-        })
-        .setOrigin(0.5);
-      this.slots.set(slotKey(side, index), { name: card.name, body, hpText });
-    });
+function names(cards: CardSnap[]): string {
+  if (cards.length === 0) {
+    return "Empty";
   }
+  return cards.map((card) => cardInfo(card.cardId).name).join(", ");
+}
 
-  private playNext(): void {
-    const log = this.log;
-    if (!log) {
-      return;
-    }
-    const event = log.events[this.cursor];
-    if (!event) {
-      this.stepTimer?.remove(false);
-      this.stepTimer = null;
-      return;
-    }
-    this.cursor += 1;
-    this.apply(event);
-    if (event.type === "battleEnd") {
-      this.stepTimer?.remove(false);
-      this.stepTimer = null;
-    }
+function findCard(view: View, side: SideId, id: string | null): CardSnap | null {
+  if (!id) {
+    return null;
   }
+  return (
+    view.walk[side].find((card) => card?.instanceId === id) ??
+    view.gy[side].find((card) => card.instanceId === id) ??
+    findById(view, id)
+  );
+}
 
-  private apply(event: BattleEvent): void {
-    this.status?.setText(describe(event, this.slots));
-    if (event.type === "strike") {
-      const slot = this.slots.get(slotKey(event.attackerSide, event.attackerIndex));
-      if (!slot) {
-        return;
+function findById(view: View, id: string): CardSnap | null {
+  for (const side of ["A", "B"] as const) {
+    for (const card of view.walk[side]) {
+      if (card?.instanceId === id) {
+        return card;
       }
-      slot.body.setStrokeStyle(4, theme.flash);
-      this.time.delayedCall(160, () => {
-        if (slot.body.active) {
-          slot.body.setStrokeStyle(2, theme.stroke);
-        }
-      });
-      return;
     }
-    if (event.type === "damage") {
-      this.slots.get(slotKey(event.side, event.index))?.hpText.setText(String(event.remainingHealth));
-      return;
-    }
-    if (event.type === "faint") {
-      const slot = this.slots.get(slotKey(event.side, event.index));
-      if (!slot) {
-        return;
-      }
-      slot.body.setAlpha(0.28);
-      slot.hpText.setText("0");
+    const buried = view.gy[side].find((card) => card.instanceId === id);
+    if (buried) {
+      return buried;
     }
   }
+  return null;
 }
 
-function slotKey(side: SideId, index: number): string {
-  return `${side}:${index}`;
-}
-
-function describe(event: BattleEvent, slots: ReadonlyMap<string, Slot>): string {
-  switch (event.type) {
-    case "battleStart":
-      return `Battle start. Seed ${event.seed}.`;
-    case "strike":
-      return `${slotName(slots, event.attackerSide, event.attackerIndex)} strikes ${slotName(slots, event.targetSide, event.targetIndex)} for ${event.damage}.`;
-    case "damage":
-      return `Side ${event.side} has ${event.remainingHealth} health on card ${event.index + 1}.`;
-    case "faint":
-      return `${slotName(slots, event.side, event.index)} faints.`;
-    case "battleEnd": {
-      const outcome = event.winner === "draw" ? "Draw" : `Side ${event.winner} wins`;
-      const limit = event.roundLimitReached ? " Round limit reached." : "";
-      return `${outcome}.${limit} Stub log finished.`;
-    }
-    default: {
-      const neverEvent: never = event;
-      return neverEvent;
-    }
+function takeFromWalk(view: View, side: SideId, id: string): CardSnap | null {
+  const row = view.walk[side];
+  const slot = row.findIndex((card) => card?.instanceId === id);
+  if (slot < 0) {
+    return null;
   }
-}
-
-function slotName(slots: ReadonlyMap<string, Slot>, side: SideId, index: number): string {
-  return slots.get(slotKey(side, index))?.name ?? `Side ${side}`;
+  const card = row[slot] ?? null;
+  row[slot] = null;
+  return card;
 }

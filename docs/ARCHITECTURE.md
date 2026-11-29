@@ -16,11 +16,11 @@ src/storage  -- localStorage --> SaveData defined in src/sim
 
 Everything the sim returns is JSON-serializable data: card instances, save files, and battle logs. There is no class hierarchy in the rules.
 
-`resolveBattle(sideA, sideB, seed)` is the battle entry point. It copies both lineups, walks a seeded generator, and returns a `BattleLog`. The same seed and the same inputs always produce the same log. The generator is mulberry32; the algorithm is written down in `src/sim/rng.ts` so another process can match it.
+`resolveBattle(sideA, sideB, seed)` copies both inputs and returns `{ result, log, sideA, sideB }`. The log is the ordered event list Phaser replays. The same inputs and seed always produce the same log. Mulberry32 and FNV-1a (`hashSeed`) are written down in `src/sim/rng.ts`. Map generation uses the run seed. A node battle uses `hashSeed(runSeed, "battle", nodeId)`.
 
-The current resolver is a placeholder. It alternates strikes, deals attack as damage, and stops when one side has no living card or a round cap is hit. Replace it when the real rules arrive. Callers can keep the same function shape.
+Card behavior is selected by `cardId` inside the sim. `src/data` holds names and the text the UI shows. The sim does not import it. Run flow in `src/flow` is also free of Phaser: it builds inputs, applies results, and describes choices. Flavor text never changes those results.
 
-Stats live on the card instance. The resolver does not look up the catalog, so a server can run a battle from the instances it was given without shipping content tables.
+M1 is single-player. The battle function stays side-neutral so the later 1v1 proof can call it with two lineups and one seed. That proof is not in this milestone.
 
 ## Renderer
 
@@ -30,10 +30,14 @@ Scenes in this milestone:
 
 | Scene | Role |
 | --- | --- |
-| Boot | Loads a save, or writes a new one, then opens the title. |
-| Title | Shows "The Night Pound". |
-| Map | Placeholder routes. No travel rules. |
-| Battle | Resolves the stub lineup and replays the log with rectangles. |
+| Boot | Loads a save, or writes a new one. |
+| Menu | Title, new game, start a run, continue. |
+| Roster | Pack up to 6, set the Walk, attach items, equip a trick. |
+| Map | The generated route. |
+| Walk | Rebuild the Walk before a fight. |
+| Battle | Replays the log. It does not roll the fight. |
+| Choice | Events, the kiosk, strays, and drafts. Every option shows its effect. |
+| Summary | Win or loss, then back to the menu. |
 
 Sides on screen are labeled Side A and Side B. The scenes do not assume which side is the person at the keyboard.
 

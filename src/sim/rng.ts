@@ -1,22 +1,13 @@
 /**
- * Mulberry32, a tiny seeded generator.
- * The sequence is a pure function of the seed and how many times it is advanced.
- * Do not swap this for an unseeded generator. A future authoritative server has to
- * implement this same step if it wants byte-identical battle logs.
+ * Mulberry32. The sequence is a pure function of the seed and the number of draws.
+ * FNV-1a via hashSeed derives child seeds. Do not replace either with an unseeded source.
  *
  *   state = (state + 0x6D2B79F5) | 0
  *   t = imul(state ^ (state >>> 15), 1 | state)
  *   t = (t + imul(t ^ (t >>> 7), 61 | t)) ^ t
- *   result = (t ^ (t >>> 14)) >>> 0
- *   unit = result / 2^32
+ *   unit = ((t ^ (t >>> 14)) >>> 0) / 2^32
  */
-export type Rng = {
-  readonly seed: number;
-  /** Next float in [0, 1). */
-  next(): number;
-  /** Integer in [min, maxExclusive). */
-  nextInt(min: number, maxExclusive: number): number;
-};
+export type Rng = () => number;
 
 export function normalizeSeed(seed: number): number {
   if (!Number.isFinite(seed)) {
@@ -25,29 +16,70 @@ export function normalizeSeed(seed: number): number {
   return seed >>> 0;
 }
 
-export function createRng(seed: number): Rng {
-  const normalized = normalizeSeed(seed);
-  let state = normalized;
-
-  const rng: Rng = {
-    seed: normalized,
-    next(): number {
-      state = (state + 0x6d2b79f5) | 0;
-      let t = Math.imul(state ^ (state >>> 15), 1 | state);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    },
-    nextInt(min: number, maxExclusive: number): number {
-      if (!Number.isInteger(min) || !Number.isInteger(maxExclusive)) {
-        throw new Error("nextInt bounds must be integers.");
-      }
-      if (maxExclusive <= min) {
-        throw new Error("nextInt requires maxExclusive to be greater than min.");
-      }
-      const span = maxExclusive - min;
-      return min + Math.floor(rng.next() * span);
-    },
+export function mulberry32(seed: number): Rng {
+  let state = normalizeSeed(seed);
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
 
-  return rng;
+/** Float in [0, 1). */
+export function nextFloat(rng: Rng): number {
+  return rng();
+}
+
+/** Integer in 0..n-1. n must be a positive integer. */
+export function nextInt(rng: Rng, n: number): number {
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new Error("nextInt requires a positive integer.");
+  }
+  return Math.floor(rng() * n);
+}
+
+export function pick<T>(rng: Rng, arr: readonly T[]): T {
+  if (arr.length === 0) {
+    throw new Error("pick requires a non-empty list.");
+  }
+  const index = nextInt(rng, arr.length);
+  const value = arr[index];
+  if (value === undefined) {
+    throw new Error("pick missed its list.");
+  }
+  return value;
+}
+
+/** Fisher–Yates shuffle of a copy, then the first n entries. */
+export function pickN<T>(rng: Rng, arr: readonly T[], n: number): T[] {
+  if (!Number.isInteger(n) || n < 0) {
+    throw new Error("pickN requires a non-negative integer.");
+  }
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = nextInt(rng, i + 1);
+    const current = copy[i];
+    const swap = copy[j];
+    if (current === undefined || swap === undefined) {
+      throw new Error("pickN missed its list.");
+    }
+    copy[i] = swap;
+    copy[j] = current;
+  }
+  return copy.slice(0, Math.min(n, copy.length));
+}
+
+/**
+ * Unsigned 32-bit FNV-1a of the parts joined by "|".
+ * Example: hashSeed(runSeed, "battle", nodeId).
+ */
+export function hashSeed(...parts: (string | number)[]): number {
+  const text = parts.map((part) => String(part)).join("|");
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
 }

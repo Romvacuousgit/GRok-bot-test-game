@@ -35,7 +35,9 @@ npm run preview
 | `npm run build` | Typechecks, then writes `dist/`. |
 | `npm run preview` | Serves the production build. |
 
-`npm run dev` is the playtest loop. Boot leads to the title, Begin opens the map stub, and Stub battle replays a placeholder fight. Replay runs the same seed again.
+`npm run dev` opens the game. From the title, start a run, pack up to 6 creatures, and open the gate. The map is generated from the run seed. Lit routes can be taken. Fights replay a deterministic log; Skip and Faster are there for playtesting. A save is written to `localStorage` (`night-pound-save-v1`). Reload the page to continue an active run.
+
+The battle rules, map, and card list are in [docs/DESIGN.md](docs/DESIGN.md). Training, fusion, and the 1v1 room are later milestones.
 
 ## GitHub Pages
 

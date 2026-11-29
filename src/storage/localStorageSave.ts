@@ -1,8 +1,7 @@
-import { parseSave, type SaveData, type SaveStore } from "../sim";
+import { parseSave, type SaveData } from "../sim";
 
-export const SAVE_STORAGE_KEY = "night-pound.save.v1";
+export const SAVE_STORAGE_KEY = "night-pound-save-v1";
 
-/** The slice of Web Storage this adapter needs. Tests can pass a memory fake. */
 export type KeyValueStore = {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -12,7 +11,11 @@ export type KeyValueStore = {
 export function createLocalStorageSaveStore(
   storage: KeyValueStore,
   key: string = SAVE_STORAGE_KEY,
-): SaveStore {
+): {
+  load(): SaveData | null;
+  save(data: SaveData): void;
+  clear(): void;
+} {
   return {
     load(): SaveData | null {
       const raw = storage.getItem(key);
