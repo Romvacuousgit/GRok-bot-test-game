@@ -45,7 +45,7 @@ export interface Prompt {
 
 export function createNewSave(): SaveData {
   let save: SaveData = {
-    version: 2,
+    version: 3,
     collection: [],
     items: [],
     tricks: [],
@@ -133,6 +133,8 @@ export function startRun(
     trickSpent: false,
     tokensEarnedThisRun: 0,
     gold: 0,
+    library: [],
+    upgrades: [],
     status: "active",
   };
   const next = { ...save, collection: save.collection.filter((entry) => !opts.bagIds.includes(entry.instanceId)), run };

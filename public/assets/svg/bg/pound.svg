@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <rect width="1280" height="720" fill="#141a2e"/>
+  <rect x="0" y="0" width="1280" height="430" fill="#1c2838"/>
+  <path d="M0 430 H1280 V500 H0 Z" fill="#3a2a22" stroke="#1c140c" stroke-width="4"/>
+  <path d="M0 500 H1280 V720 H0 Z" fill="#2a2118"/>
+  <path d="M0 560 Q200 530 400 560 T800 540 T1280 570" fill="none" stroke="#1c140c" stroke-width="6" opacity="0.35"/>
+  <g stroke="#1c140c" stroke-width="4" stroke-linejoin="round">
+    <path d="M70 160 H500 V470 H70 Z" fill="#4a3428"/>
+    <path d="M90 190 H210 V400 H90 Z" fill="#1a140e"/>
+    <path d="M230 190 H350 V400 H230 Z" fill="#1a140e"/>
+    <path d="M370 190 H480 V400 H370 Z" fill="#1a140e"/>
+    <path d="M100 210 H200 V250 H100 Z" fill="#8a6230"/>
+    <path d="M240 210 H340 V250 H240 Z" fill="#8a6230"/>
+    <path d="M380 210 H470 V250 H380 Z" fill="#8a6230"/>
+    <path d="M540 300 H700 V500 H540 Z" fill="#a56b2c"/>
+    <path d="M560 250 H680 V310 H560 Z" fill="#c4893e"/>
+    <path d="M720 220 H860 V470 H720 Z" fill="#5c6570"/>
+    <path d="M740 250 H840 V360 H740 Z" fill="#8fd0c8" opacity="0.35"/>
+    <path d="M900 150 H1180 V280 H900 Z" fill="#6a4a32"/>
+    <path d="M920 170 H1000 V250 H920 Z" fill="#2a2118"/>
+    <path d="M1020 170 H1100 V250 H1020 Z" fill="#2a2118"/>
+    <path d="M1120 170 H1160 V250 H1120 Z" fill="#2a2118"/>
+    <path d="M930 360 H1080 V500 H930 Z" fill="#8a5624"/>
+    <path d="M950 380 H1060 V470 H950 Z" fill="#c4893e"/>
+    <path d="M1180 80 V430" stroke="#5c3a22" stroke-width="8" fill="none"/>
+    <circle cx="1180" cy="150" r="28" fill="#f3c56b"/>
+    <path d="M1160 178 Q1180 220 1200 178" fill="#e8a23a"/>
+    <path d="M40 80 H200 V140 H40 Z" fill="#1a2433"/>
+    <circle cx="150" cy="70" r="18" fill="#f3e2c4"/>
+  </g>
+  <g fill="#f3c56b" opacity="0.7">
+    <circle cx="240" cy="80" r="2"/>
+    <circle cx="420" cy="60" r="2"/>
+    <circle cx="640" cy="90" r="2"/>
+  </g>
+</svg>

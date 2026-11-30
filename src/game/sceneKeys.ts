@@ -1,7 +1,7 @@
 export const SCENE_KEYS = {
   boot: "boot",
   menu: "menu",
-  roster: "roster",
+  search: "search",
   map: "map",
   walk: "walk",
   battle: "battle",

@@ -155,6 +155,6 @@ describe("save version", () => {
   it("rejects a version 1 save so the game can start fresh", () => {
     const modern = createNewSave();
     expect(parseSave({ ...modern, version: 1 })).toBeNull();
-    expect(parseSave(modern)?.version).toBe(2);
+    expect(parseSave(modern)?.version).toBe(3);
   });
 });

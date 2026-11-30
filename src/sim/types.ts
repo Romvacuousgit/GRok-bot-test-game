@@ -160,6 +160,12 @@ export interface MapNode {
   cleared: boolean;
 }
 
+export interface LibraryCard {
+  instanceId: string;
+  defId: string;
+  upgrade: boolean;
+}
+
 export interface RunState {
   seed: number;
   map: {
@@ -178,11 +184,15 @@ export interface RunState {
   tokensEarnedThisRun: number;
   /** Run currency for the shop. The old 6-column path leaves this at 0. */
   gold: number;
+  /** Action cards won on the climb. Creature actions are built from the living bag. */
+  library: LibraryCard[];
+  /** Keys `monsterId:defId` for upgraded innate actions. */
+  upgrades: string[];
   status: "active" | "won" | "lost";
 }
 
 export interface SaveData {
-  version: 2;
+  version: 3;
   collection: MonsterInstance[];
   items: ItemInstance[];
   tricks: TrickInstance[];

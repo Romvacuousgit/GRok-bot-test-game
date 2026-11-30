@@ -41,17 +41,47 @@ describe("resolveBattle", () => {
     expect(a.walk[0]?.health).toBe(3);
   });
 
-  it("faints both Fronts in the same exchange", () => {
+  it("a dead Front deals no damage in the same exchange", () => {
     const outcome = resolveBattle(
       side([monster("a", "alley_moth", 5, 5)]),
       side([monster("b", "bin_cat", 5, 5)]),
       1,
     );
-    expect(outcome.result).toBe("draw");
-    expect(outcome.sideA.graveyard.map((entry) => entry.instanceId)).toEqual(["a"]);
-    expect(outcome.sideB.graveyard.map((entry) => entry.instanceId)).toEqual(["b"]);
     const hits = outcome.log.filter((event) => event.type === "hit" && event.exchange === 1);
-    expect(hits).toHaveLength(2);
+    expect(hits).toEqual([expect.objectContaining({ sourceId: "a", damage: 5, remainingHealth: 0 })]);
+    expect(outcome.sideA.walk[0]?.health).toBe(5);
+    expect(outcome.sideB.graveyard.map((entry) => entry.instanceId)).toEqual(["b"]);
+    expect(outcome.result).toBe("A");
+  });
+
+  it("a 0-attack Front deals 0", () => {
+    const outcome = resolveBattle(
+      side([monster("brick", "soft_brick", 0, 7)]),
+      side([monster("moth", "alley_moth", 2, 3)]),
+      4,
+    );
+    const fromBrick = outcome.log.filter((event) => event.type === "hit" && event.sourceId === "brick");
+    expect(fromBrick).toEqual([]);
+    expect(outcome.log.some((event) => event.type === "clash" && event.atkA === 0)).toBe(true);
+    const mothHits = outcome.log.filter((event) => event.type === "hit" && event.sourceId === "moth");
+    expect(mothHits.every((event) => event.type === "hit" && event.damage === 2)).toBe(true);
+  });
+
+  it("a 0-attack creature with an attack buff deals the buffed amount", () => {
+    const outcome = resolveBattle(
+      side([monster("shift", "missed_shift", 0, 8)], {
+        graveyard: [
+          monster("g1", "alley_moth", 1, 1),
+          monster("g2", "alley_moth", 1, 1),
+          monster("g3", "alley_moth", 1, 1),
+        ],
+      }),
+      side([monster("wall", "soft_brick", 0, 40)]),
+      9,
+    );
+    const hit = outcome.log.find((event) => event.type === "hit" && event.sourceId === "shift");
+    expect(hit).toMatchObject({ damage: 2 });
+    expect(outcome.log.some((event) => event.type === "hit" && event.sourceId === "wall" && event.damage > 0)).toBe(false);
   });
 
   it("swaps Soft Brick to the Front before the clash", () => {

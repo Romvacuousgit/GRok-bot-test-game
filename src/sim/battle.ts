@@ -81,21 +81,24 @@ export function resolveBattle(sideA: BattleInput, sideB: BattleInput, seed: numb
     events.push({
       type: "clash",
       exchange,
-      atkA: planA.damage,
-      atkB: planB.damage,
+      atkA: frontA.health > 0 ? planA.damage : 0,
+      atkB: frontB.health > 0 ? planB.damage : 0,
       skipA: planA.skip,
       skipB: planB.skip,
     });
 
     const dealt = new Map<string, number>();
-    strike("A", frontA, "B", frontB, planA, exchange, events, dealt);
-    strike("B", frontB, "A", frontA, planB, exchange, events, dealt);
-
-    if ((dealt.get(frontA.instanceId) ?? 0) >= 1) {
-      onStrike("A", builtA, "B", builtB, frontA, exchange, events, mark);
+    if (frontA.health > 0) {
+      strike("A", frontA, "B", frontB, planA, exchange, events, dealt);
+      if (frontA.health > 0 && (dealt.get(frontA.instanceId) ?? 0) >= 1) {
+        onStrike("A", builtA, "B", builtB, frontA, exchange, events, mark);
+      }
     }
-    if ((dealt.get(frontB.instanceId) ?? 0) >= 1) {
-      onStrike("B", builtB, "A", builtA, frontB, exchange, events, mark);
+    if (frontB.health > 0) {
+      strike("B", frontB, "A", frontA, planB, exchange, events, dealt);
+      if (frontB.health > 0 && (dealt.get(frontB.instanceId) ?? 0) >= 1) {
+        onStrike("B", builtB, "A", builtA, frontB, exchange, events, mark);
+      }
     }
 
     onFaintPasses(builtA, builtB, events, moths, mark);
@@ -505,8 +508,14 @@ function strike(
   events: BattleEvent[],
   dealt: Map<string, number>,
 ): number {
+  if (source.health <= 0 || target.health <= 0 || plan.damage <= 0) {
+    return 0;
+  }
   let total = 0;
   for (let hit = 0; hit < plan.hits; hit += 1) {
+    if (source.health <= 0 || target.health <= 0) {
+      break;
+    }
     target.health = Math.max(0, target.health - plan.damage);
     total += plan.damage;
     dealt.set(source.instanceId, (dealt.get(source.instanceId) ?? 0) + plan.damage);
@@ -534,9 +543,12 @@ function onStrike(
   events: BattleEvent[],
   mark: () => void,
 ): void {
+  if (monster.health <= 0) {
+    return;
+  }
   if (monster.cardId === "night_stench") {
     const front = other.walk[0];
-    if (front) {
+    if (front && front.health > 0) {
       front.tempAttack -= 1;
       mark();
       events.push(statOf(otherId, other, front));
@@ -547,7 +559,7 @@ function onStrike(
   }
   if (monster.cardId === "stamp_fiend" && state.graveyard.length >= 2) {
     const front = other.walk[0];
-    if (front) {
+    if (front && front.health > 0) {
       front.health = Math.max(0, front.health - 1);
       mark();
       events.push({
@@ -621,7 +633,7 @@ function resolveOnFaint(
         consumedCardId: top.cardId,
       });
       const front = other.walk[0];
-      if (front) {
+      if (front && front.health > 0) {
         front.health = Math.max(0, front.health - 2);
         events.push({
           type: "hit",
@@ -645,7 +657,7 @@ function resolveOnFaint(
     }
   } else if (monster.cardId === "overtime_bat") {
     const front = other.walk[0];
-    if (front) {
+    if (front && front.health > 0) {
       front.health = Math.max(0, front.health - 1);
       mark();
       events.push({

@@ -4,7 +4,7 @@ import { BootScene } from "./scenes/BootScene";
 import { ChoiceScene } from "./scenes/ChoiceScene";
 import { MapScene } from "./scenes/MapScene";
 import { MenuScene } from "./scenes/MenuScene";
-import { RosterScene } from "./scenes/RosterScene";
+import { SearchScene } from "./scenes/SearchScene";
 import { SummaryScene } from "./scenes/SummaryScene";
 import { WalkScene } from "./scenes/WalkScene";
 
@@ -23,6 +23,6 @@ export function createGame(parent: string | HTMLElement): Phaser.Game {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
-    scene: [BootScene, MenuScene, RosterScene, MapScene, WalkScene, BattleScene, ChoiceScene, SummaryScene],
+    scene: [BootScene, MenuScene, SearchScene, MapScene, WalkScene, BattleScene, ChoiceScene, SummaryScene],
   });
 }

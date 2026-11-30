@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { cardInfo, encounterById } from "../../data";
-import { climbEncounter, fightRoom, hpOf, livingBag, resolveClimbFight } from "../../flow/climb";
+import { climbEncounter, fightRoom, hpOf, livingBag } from "../../flow/climb";
+import { beginCombat } from "../../flow/field";
 import { assignWalk, calledHome, fieldBlock } from "../../flow/play";
 import { fightStats } from "../../sim";
 import { addTooltip, addTopBar, instruction, monsterCard, paintNight, tipForMonster } from "../hud";
@@ -44,7 +45,7 @@ export class WalkScene extends Phaser.Scene {
         stroke: "#1c140c",
         strokeThickness: 4,
       });
-      instruction(this, "Arrange your Walk: front fights first.", 96);
+      instruction(this, "Bring up to 3. They stand together. The first three slots enter the fight.", 96);
       this.add.text(48, 124, `Enemy: ${room.lines.join("  ")}`, {
         fontFamily: theme.uiFont,
         fontSize: "16px",
@@ -142,16 +143,12 @@ export class WalkScene extends Phaser.Scene {
         });
       } else {
         button(this, 640, 640, 280, 56, "Fight", () => {
-          let next = assignWalk(readSave(this), walk);
-          const settled = resolveClimbFight(next, nav.nodeId);
-          commit(this, settled.outcome.result === "A" ? next : settled.save);
-          if (settled.outcome.result !== "A") {
-            setNav(this, { kind: "battle", nodeId: nav.nodeId, outcome: settled.outcome, draft: null, relic: null });
-            this.scene.start(SCENE_KEYS.battle);
+          const next = assignWalk(readSave(this), walk);
+          commit(this, next);
+          if (walk.every((id) => !id)) {
             return;
           }
-          setNav(this, { kind: "battle", nodeId: nav.nodeId, outcome: settled.outcome, draft: settled.draft, relic: settled.relic });
-          this.registry.set("pending", settled.save);
+          setNav(this, { kind: "combat", nodeId: nav.nodeId, state: beginCombat(next, nav.nodeId) });
           this.scene.start(SCENE_KEYS.battle);
         });
       }

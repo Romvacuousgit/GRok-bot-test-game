@@ -1,5 +1,6 @@
 import type {
   ItemInstance,
+  LibraryCard,
   MapNode,
   MonsterInstance,
   RunState,
@@ -7,7 +8,7 @@ import type {
   TrickInstance,
 } from "./types";
 
-export const SAVE_VERSION = 2 as const;
+export const SAVE_VERSION = 3 as const;
 
 export function parseSave(value: unknown): SaveData | null {
   if (!isRecord(value) || value.version !== SAVE_VERSION) {
@@ -101,6 +102,8 @@ function parseRun(value: unknown): RunState | null | undefined {
     typeof value.trickSpent !== "boolean" ||
     typeof value.tokensEarnedThisRun !== "number" ||
     typeof value.gold !== "number" ||
+    !Array.isArray(value.library) ||
+    !Array.isArray(value.upgrades) ||
     (value.status !== "active" && value.status !== "won" && value.status !== "lost")
   ) {
     return undefined;
@@ -139,6 +142,11 @@ function parseRun(value: unknown): RunState | null | undefined {
     }
     edges.push({ from: edge.from, to: edge.to });
   }
+  const library = parseLibrary(value.library);
+  const upgrades = parseUpgrades(value.upgrades);
+  if (!library || !upgrades) {
+    return undefined;
+  }
   return {
     seed: value.seed,
     map: { nodes, edges, usedEventIds: map.usedEventIds },
@@ -152,8 +160,31 @@ function parseRun(value: unknown): RunState | null | undefined {
     trickSpent: value.trickSpent,
     tokensEarnedThisRun: value.tokensEarnedThisRun,
     gold: value.gold,
+    library,
+    upgrades,
     status: value.status,
   };
+}
+
+function parseLibrary(value: unknown): LibraryCard[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const cards: LibraryCard[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.instanceId !== "string" || typeof entry.defId !== "string" || typeof entry.upgrade !== "boolean") {
+      return null;
+    }
+    cards.push({ instanceId: entry.instanceId, defId: entry.defId, upgrade: entry.upgrade });
+  }
+  return cards;
+}
+
+function parseUpgrades(value: unknown): string[] | null {
+  if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string")) {
+    return null;
+  }
+  return value;
 }
 
 function parseNodes(value: unknown[]): MapNode[] | null {

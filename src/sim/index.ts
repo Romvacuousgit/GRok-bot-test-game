@@ -1,4 +1,7 @@
 export { fightStats, resolveBattle } from "./battle";
+export { actionById, actionCatalog, actionsForSource, rewardActionIds } from "./actions";
+export { applyCombat, canPlay, intentFor, openCombat, outgoingDamage } from "./combat";
+export type { CombatAction, CombatCard, CombatState, Fighter, Intent } from "./combat";
 export { generateClimb, CLIMB_TOP } from "./climb";
 export { generateMap } from "./map";
 export {
@@ -33,6 +36,7 @@ export type {
   BattleResult,
   CardSnap,
   ItemInstance,
+  LibraryCard,
   MapNode,
   MonsterInstance,
   NodeType,

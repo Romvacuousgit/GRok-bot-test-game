@@ -21,11 +21,43 @@ The game now climbs one map, bottom to top, instead of the 6-column route. Comba
 
 - 15 floors, indexed 0 at the bottom through 14 at the top. Floor 0 is the gate. Floor 14 is one boss. Floor 13 is a camp. The other floors branch across three lanes. Acts are floors 0–4, 5–9, and 10–14. The player sees the whole map and can only step to a connected node above.
 - Node types: Fight, Elite, Event, Camp (rest), Shop, Treasure, Boss. Each icon's tooltip states the reward or the cost.
-- A fight win pays 12 gold and offers 1 of 3 cards. Skip keeps the gold and takes no card. An elite win pays 25 gold, grants one item relic, and the same 1-of-3. A loss or draw on a fight, elite, or the boss ends the climb.
-- Hit points of creatures still in the bag carry from fight to fight. Temporary fight-only health does not. The Graveyard persists. Camp either restores every non-Graveyard creature to full health, or gives one creature +1 permanent attack or +1 permanent health (maximum 3, and Soft Brick cannot gain attack).
-- The shop sells cards for 35 gold, an item for 40, and removal for 25. Removal sends that creature home to the collection. Treasure is 20 gold and one item, both shown before they are taken. The climb starts with 50 gold. Gold is not kept as tokens when the climb ends.
-- A boss win pays 40 gold and adds Redacted Hound, or Missed Shift if the player already has two Redacted Hounds.
-- Save version is 2. A version 1 save is discarded and the game starts fresh, with a notice on the title.
+- A fight is turn-based. You draw 5 cards, gain 3 energy, play cards onto enemies, then end the turn. Enemies then act on the intent that was already showing. A win pays 12 gold and offers 1 of 3 rewards: two action cards and one creature, or skip. An elite pays 25 gold, an item, and the same offer. A loss ends the climb.
+- Up to 3 living Walk creatures stand in the fight. Each one adds its own action cards to the deck. A creature at 0 HP faints into the Graveyard and its cards leave the deck for the rest of the climb. Hit points carry between fights. Camp can heal the team, train a creature, or upgrade one action (its main number rises by 3).
+- The shop sells creatures, an action card, and an item, and can remove a creature or a deck card for 25 gold. Treasure is 20 gold and one item. The climb starts with 50 gold.
+- A boss win pays 40 gold and adds Redacted Hound.
+- Save version is 3. A version 1 or 2 save is discarded and the game starts fresh, with a notice on the title.
+
+## Turn-based combat
+
+`openCombat` and `applyCombat` in `src/sim/combat.ts` are a pure state machine: `CombatState` plus a `play` or `end` action returns a new state. Shuffles and ordinary enemy intents use `hashSeed` and Mulberry32. Elites and the boss use a fixed pattern. Nothing in the machine reads the clock or `Math.random`.
+
+A turn draws 5, refills 3 energy, and clears your Block at the start. Cards cost 0, 1, or 2. Attacks need a living enemy. Block, Strength, and draw need no target. Weak makes damage 75%. Vulnerable makes damage 150%. Strength adds to damage. Poison ticks at end of turn and then falls by 1. Block absorbs damage and does not carry through your next turn. A base of 0, or an attacker at 0 HP, deals 0. A fighter at 0 HP never acts and is not a legal target. Soft Brick's cards are Brace and Sit, both Block, and a 0-attack enemy's intent is always Block.
+
+The state is side-neutral: fighters are side A or side B, and damage does not care which side is "the player." Today side A plays cards and side B acts from intents. A later PvP match can submit the same `play` action for side B instead of an intent, because the action is only a card id and a target id. The state stays serializable JSON.
+
+Each creature's cards:
+
+| Creature | Cards |
+| --- | --- |
+| Bin Cat | Scratch (1, deal 6), Hiss (1, Weak 2) |
+| Drainpipe Hound | Bite (1, deal 8), Guard (1, Block 7) |
+| Alley Moth | Flutter (1, deal 5), Dust (1, deal 3 and Weak 1) |
+| Filing Imp | Paperwork (0, draw 1), Red Ink (1, deal 4) |
+| Soft Brick | Brace (1, Block 10), Sit (0, Block 5). Neither deals damage. |
+| Gutter Choir | Chorus (1, deal 5), Wail (1, Vulnerable 1 to all) |
+| Claim Stub | Stub (0, Block 4), Claim (1, draw 2) |
+| Tooth Jar | Gnash (1, deal 7), Rattle (1, Strength 1) |
+| Night Stench | Reek (1, deal 4 and Weak 2), Haze (1, Weak 1 to all) |
+| Paper Louse | Nibble (1, deal 6), Shred (1, Poison 3) |
+| Shift Lead | Order (1, Strength 2), Clock In (1, deal 7) |
+| Lost-and-Found | Lucky Hit (1, deal 5), Retrieve (1, draw 2) |
+| Stamp Fiend | Stamp (1, deal 9), Mark (1, Vulnerable 2) |
+| Redacted Hound | Blackout (1, deal 8), Redact (1, Block 6) |
+| Overtime Bat | Dive (1, deal 5), Clock Out (1, Block 6) |
+| Missed Shift | Late Strike (2, deal 12), Nap (1, Block 8) |
+| Street Supervisor | Write Up (1, deal 10), Overtime (2, deal 14) |
+
+Items and tricks are also one playable card each: Paper Collar, Day-Old Chow, Claim Ticket, Splint Stamp, Mute Muzzle, Lights Out, Roll Call, False Alarm, Inventory Error.
 
 ## Stack and layout
 
@@ -174,17 +206,19 @@ Log text should be short and player-facing where `text` is present ("Alley Moth 
 
 - **Collection** — persistent monsters, items, and tricks at the pound.
 - **Cold Storage** — after a run, fainted monsters wait here until claimed (still owned).
-- **Night Bag** — during a run, up to 8 monsters. You start a run with up to 6 chosen from the collection (not from unclaimed Cold Storage).
+- **Night Bag** — during a run, up to 8 monsters. You start a run by searching the Pound: six searches of eight hiding spots, and you keep what you find (up to 6 creatures).
 - **Walk** — 4 slots, a subset of the bag, none of which may currently be in the Graveyard.
 - **Graveyard** — per side, during a run. The player's Graveyard persists across fights in the same run and starts empty at the Night Gate. Face-up. Visible during fights and on the map. Oldest at the bottom (index 0), newest on top (last index). "The top of the Graveyard" means the last element.
 - **Released** — a card consumed from a Graveyard this run is removed from that GY and held in a `released` list. It is not in the Walk or bag. After the run it still comes home to Cold Storage (player's cards only; encounter cards are discarded).
 
 Start-of-run flow:
 
-1. Auto-claim any remaining Cold Storage into the collection at base stats (no paid +1), then open Night Gate.
-2. Player picks up to 6 monsters from the collection, attaches at most one item per monster, and equips at most one trick for the run (the trick is available at the start of every fight until the rule below). **Trick use:** the equipped trick is a run-level choice, but it is **consumed on first use** (the first fight of the run, unless the player unequips it before a later fight and holds it). To keep this simple for M1: the equipped trick fires at the start of **every** fight would be too strong. Rule: the equipped trick fires once, at the start of the **next** fight after it is equipped, then is spent for the rest of the run (it remains in the collection after the run). The player may re-equip a different unused trick only if they find one mid-run; starting inventory has at most one.
-3. Generate the map from `runSeed`.
+1. Auto-claim any remaining Cold Storage into the collection at base stats (no paid +1).
+2. **Search the Pound.** The interior has eight hiding spots (kennels, a crate, a cage, a cubby, a shelf, a basket). The player has six searches. Each spot's card is fixed by `hashSeed(runSeed, "pound")` and the Mulberry32 helper, so the same seed always hides the same cards. Six of the eight spots are creatures from the starter monster list, so any six searches include at least four creatures. The other two spots are an item or a trick, and those two ask the player to keep or put back before the find is confirmed. Put back does not spend the search, and the spot stays empty. Every other find shows its effect, then a Take button. Found creatures join the bag. A found trick is equipped for the run. A found item can be attached before the gate; the effect is written on the button.
+3. The player sets the Walk. The front slot fights first. Then the climb map is generated from `runSeed`.
 4. Player stands on the start node and chooses a path.
+
+**Trick use:** the equipped trick fires once, at the start of the next fight after it is equipped, then is spent for the rest of the run (it remains in the collection after the run). The player may re-equip a different unused trick only if they find one mid-run.
 
 Between fights:
 
@@ -200,6 +234,8 @@ End of a run:
 - Elite fights follow the same continue-on-loss rule as normal fights, but rewards on a win are better.
 
 ## Battle rules
+
+The climb plays the turn-based machine above. The exchange rules in this section are the older auto-resolve log, still in `resolveBattle` so its tests stay valid.
 
 Walk length is 4. Index `0` is the Front, drawn closest to the center of the screen. Index `3` is the back.
 
@@ -227,18 +263,17 @@ Build both `SideState`s as deep copies. Apply items. Set every `flags.hasBeenFro
 2. **Guardian (Soft Brick):** for side A, then side B: if a living `soft_brick` is in the walk and not in slot 0, swap it with slot 0. Log `swap`. (If several Soft Bricks exist, the one in the lowest index that is not already Front is swapped; starter encounters should not need two.)
 3. **Becomes Front:** for side A, then side B: if `walk[0]` exists and `flags.hasBeenFront` is false, set it true, log `becomeFront`. Drainpipe Hound uses this (see cards).
 4. Increment `exchange` (first clash is exchange 1).
-5. Snapshot both Fronts' **outgoing damage**:
+5. Snapshot both Fronts' **outgoing damage** while both are still alive:
    - If the Front has a skip-exchange flag (Lights Out), outgoing = 0 and the flag clears.
-   - Else if the card is Soft Brick (or outgoing is defined as 0 by card text), outgoing = 0.
-   - Else outgoing = current clash attack (`attack + tempAttack`, minimum 0).
-   - If Drainpipe Hound has just become Front (its `hasBeenFront` was set in this pre-clash step, first time), it **strikes twice**: outgoing is applied as two hits of the same snapshot attack. Both hits are still simultaneous with the enemy's snapshot (the enemy does not take the first hit before its own outgoing is calculated). Log two `hit` events from that Hound after the `clash` event.
-6. Log `clash`. Apply all outgoing hits simultaneously to the snapshot targets (the enemy Front at this moment). Subtract damage, clamp health to `>= 0`. Log each `hit` with remaining health.
-7. **On-strike abilities:** a monster that dealt at least 1 total damage this exchange runs its on-strike, side A then side B. A Front that dealt damage and is now at 0 health still runs on-strike (it struck as it died).
-8. **On-faint abilities:** collect every monster still in a walk with `health <= 0`. Resolve in passes, max 16 passes. In a pass, scan side A slots `0..3`, then side B slots `0..3`, and run on-faint for each dying monster that has not yet run on-faint this exchange. An on-faint may deal damage (which can mark new dying monsters for a later pass), consume a Graveyard card, or **revive** the fainter (set health to the value in the card text, set a once-per-fight flag, it will not be sent to the GY). On-faint cannot "save" a monster unless the card explicitly revives. Log `faint` when on-faint is committed for a monster that will not be revived, or log `revive` when it is.
-9. **Send to Graveyard:** scan side A slots `0..3`, then side B, and for each remaining dying, non-revived monster: remove it from the walk, append it to that side's `graveyard` (it becomes the new top), log `sentToGraveyard`. When a **player** (side A in SP) monster is sent, also fire "when an allied monster enters your Graveyard" triggers on living allies still in that side's walk (health > 0), in slot order. A dying ally does not get this trigger. Encounter (side B) cards that have the same trigger should also fire, so the sim is side-neutral: "allied" means "same side."
-10. Compact both walks.
-11. **Stall:** if this exchange's total damage was 0 and no ability, swap, revive, consume, or stat change occurred, `stall += 1` and log `stall`. Otherwise `stall = 0`. If `stall >= 2`, end the battle as a `draw`.
-12. If `exchange == 99` and both sides still have a living monster, end as a `draw`.
+   - Else if the card is Soft Brick, or its clash attack is 0, outgoing = 0. A 0 outgoing does **not** log a `hit`.
+   - Else outgoing = current clash attack (`attack + tempAttack`, plus Gutter Choir's graveyard bonus, minimum 0).
+   - If Drainpipe Hound has just become Front, it strikes twice: two hits of that snapshot. The second hit is skipped if the target is already at 0 health.
+6. Log `clash` with those snapshots. Then side A strikes, and if it is still alive and dealt at least 1, it runs on-strike. Then side B strikes **only if its health is still above 0**. A Front that has already fainted, or that is already in the Graveyard, does not deal clash damage, does not run on-strike, and is not used as the attacker. On-strike never fires for a monster at 0 health, and never damages a target already at 0 health.
+7. **On-faint abilities:** collect every monster still in a walk with `health <= 0`. Resolve in passes, max 16 passes. In a pass, scan side A slots `0..3`, then side B slots `0..3`, and run on-faint for each dying monster that has not yet run on-faint this exchange. An on-faint may deal the fixed damage its card text names (Paper Louse's 2, Overtime Bat's 1 and 1), and only to a living target. It may also consume a Graveyard card, or **revive** the fainter (set health to the value in the card text, set a once-per-fight flag, it will not be sent to the GY). On-faint cannot "save" a monster unless the card explicitly revives. Log `faint` when on-faint is committed for a monster that will not be revived, or log `revive` when it is.
+8. **Send to Graveyard:** scan side A slots `0..3`, then side B, and for each remaining dying, non-revived monster: remove it from the walk, append it to that side's `graveyard` (it becomes the new top), log `sentToGraveyard`. When a **player** (side A in SP) monster is sent, also fire "when an allied monster enters your Graveyard" triggers on living allies still in that side's walk (health > 0), in slot order. A dying ally does not get this trigger. Encounter (side B) cards that have the same trigger should also fire, so the sim is side-neutral: "allied" means "same side."
+9. Compact both walks.
+10. **Stall:** if this exchange's total damage was 0 and no ability, swap, revive, consume, or stat change occurred, `stall += 1` and log `stall`. Otherwise `stall = 0`. If `stall >= 2`, end the battle as a `draw`.
+11. If `exchange == 99` and both sides still have a living monster, end as a `draw`.
 
 **Result:** If both walks empty, `draw`. If only A has a living monster, `A`. If only B has a living monster, `B`. Log `end`.
 
@@ -645,7 +680,7 @@ Map with route choices, battles, collection and lineup builder, Graveyard, place
 Includes:
 
 - Project boots in a desktop browser (`npm run dev` and a Vite production build).
-- New game grants the starting inventory. Roster lets the player pack a Night Bag (≤6), set a 4-slot Walk, attach items, equip a trick.
+- New game grants the home collection. Starting a run opens Search the Pound instead of a roster grid: six searches, keep or put back on the item and trick finds, then set the Walk.
 - A seeded 6-column map is generated and shown. The player can choose routes and resolve fight, elite, stray, event, kiosk, and boss nodes as specified (kiosk Claim and events that need it should already talk to the GY).
 - `resolveBattle` in `src/sim/` with unit tests for: simultaneous faint, Soft Brick swap, Drainpipe double strike, Lights Out skip, Lost-and-Found once-per-fight revive, stall draw, Gutter Choir cap, and "same inputs + seed ⇒ identical log."
 - Battle scene replays the log with visible damage, step-up, and both Graveyards.
