@@ -603,7 +603,7 @@ export function climbEventView(save: SaveData, nodeId: string, phase = ""): Prom
       title: "A blank card is pinned to the door.",
       flavor: null,
       options: [
-        { id: "take-card", label: "Take the card.", detail: "Gain a Claim Ticket. It revives the top of your Graveyard at the start of a fight." },
+        { id: "take-card", label: "Take the card.", detail: "Gain a Claim Ticket. It adds a card: draw 1 and gain 4 Block." },
         { id: "take-gold", label: "Take 12 gold.", detail: "Gain 12 gold." },
         { id: "leave", label: "Leave.", detail: "No effect." },
       ],
@@ -621,7 +621,7 @@ export function climbEventView(save: SaveData, nodeId: string, phase = ""): Prom
         },
         {
           id: "pay",
-          label: "Spend 20 gold and walk on.",
+          label: "Spend 20 gold and pass.",
           detail: "No fight.",
           ...(run.gold < 20 ? { disabled: "Need 20 gold." } : {}),
         },

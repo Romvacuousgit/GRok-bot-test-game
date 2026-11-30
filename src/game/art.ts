@@ -13,7 +13,7 @@ export function nodeBlurb(type: string): string {
   if (type === "fight") return "A fight. Win for gold and a card.";
   if (type === "elite") return "A harder fight. Better gold and a relic.";
   if (type === "event") return "A choice. The effect is written on the button.";
-  if (type === "rest") return "Heal the living team for 30%, or train one creature +1.";
+  if (type === "rest") return "Heal the team, train a creature, or upgrade a card.";
   if (type === "shop") return "Spend gold on a card, an item, or removal.";
   if (type === "treasure") return "Free gold and an item.";
   if (type === "boss") return "The Street Supervisor. Win the climb.";

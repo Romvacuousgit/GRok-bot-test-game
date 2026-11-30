@@ -1,6 +1,6 @@
 # The Night Pound
 
-A single-player, desktop-browser auto-battler. You will collect monster cards, walk a small map, and send 4-card lineups into deterministic auto-battles. This repository is the foundation: the game shell, a deterministic battle simulator, and deploy to GitHub Pages. Combat, routes, training, and fusion rules are not designed yet.
+A single-player, desktop-browser card game. You search the Night Pound for creatures, climb a map, and fight by playing their cards at the enemies you choose.
 
 ## Play
 
@@ -35,7 +35,7 @@ npm run preview
 | `npm run build` | Typechecks, then writes `dist/`. |
 | `npm run preview` | Serves the production build. |
 
-`npm run dev` opens the game. From the title, start a run, pack up to 6 creatures, and open the gate. The climb runs from the gate at the bottom to a boss. The top bar shows team health, gold, floor, bag, and graveyard. A fight shows both Walks before Fight. Skip and Faster stay on the battle screen. A version 1 save is replaced, and the title says so. A save is written to `localStorage` (`night-pound-save-v1`). Reload the page to continue an active run.
+`npm run dev` opens the game. From the title, search the Pound, choose up to 3 creatures, and open the gate. The climb runs from the gate at the bottom to a boss. A fight draws 5 cards and gives 3 energy. Attacks need a target. Enemies show their intent before you play. A version 1 or 2 save is replaced, and the title says so. A save is written to `localStorage` (`night-pound-save-v1`). Reload the page to continue an active run.
 
 The battle rules, map, and card list are in [docs/DESIGN.md](docs/DESIGN.md). Training, fusion, and the 1v1 room are later milestones.
 
