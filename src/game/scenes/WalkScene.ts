@@ -1,20 +1,13 @@
 import Phaser from "phaser";
-import { cardInfo } from "../../data";
-import {
-  assignWalk,
-  calledHome,
-  describeEncounter,
-  encounterFor,
-  fieldBlock,
-  moveTo,
-  playBattle,
-  showLark,
-} from "../../flow/play";
-import { fightStats, type MonsterInstance } from "../../sim";
+import { cardInfo, encounterById } from "../../data";
+import { climbEncounter, fightRoom, hpOf, livingBag, resolveClimbFight } from "../../flow/climb";
+import { assignWalk, calledHome, fieldBlock } from "../../flow/play";
+import { fightStats } from "../../sim";
+import { addTooltip, addTopBar, monsterCard, paintNight, tipForMonster } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
-import { commit, readNav, readSave, setNav, type RewardKind } from "../session";
+import { commit, readNav, readSave, setNav } from "../session";
 import { theme } from "../theme";
-import { button, chip, fillBackground, heading } from "../ui";
+import { button } from "../ui";
 
 export class WalkScene extends Phaser.Scene {
   constructor() {
@@ -27,119 +20,105 @@ export class WalkScene extends Phaser.Scene {
       this.scene.start(SCENE_KEYS.map);
       return;
     }
-    const save = readSave(this);
-    const run = save.run;
-    if (!run || run.status !== "active") {
-      this.scene.start(SCENE_KEYS.summary);
+    const initial = readSave(this);
+    if (!initial.run) {
+      this.scene.start(SCENE_KEYS.menu);
       return;
     }
-    const walk = [...run.walk];
+    const walk = [...initial.run.walk];
     let selected: string | null = null;
-    const enemy = nav.editOnly ? [] : describeEncounter(encounterFor(save, nav.nodeId));
-    let lark = "";
-    if (!nav.editOnly && run.map.nodes.find((node) => node.id === nav.nodeId)?.type === "boss") {
-      const noted = showLark(save, "boss");
-      lark = noted.text ?? "";
-      if (noted.text) {
-        commit(this, noted.save);
-      }
-    }
+    const room = fightRoom(initial, nav.nodeId);
 
     const draw = (): void => {
       this.children.removeAll(true);
-      fillBackground(this);
-      const latest = readSave(this);
-      const active = latest.run;
-      if (!active) {
-        return;
-      }
-      heading(
-        this,
-        nav.editOnly ? "Set the Walk" : "Before the fight",
-        nav.editOnly ? "Bag creatures in the Graveyard stay out." : `Enemy: ${enemy.join(", ") || "none"}. ${lark}`,
-      );
-      const grave = new Set(active.graveyard.map((monster) => monster.instanceId));
-      active.bag.forEach((monster, index) => {
-        const buried = grave.has(monster.instanceId);
-        chip(
-          this,
-          200 + (index % 4) * 190,
-          160 + Math.floor(index / 4) * 80,
-          170,
-          68,
-          `${label(monster, latest.items)}${buried ? "\nIn the Graveyard" : ""}`,
-          buried ? 0x2a2e38 : theme.sideA,
-          buried
-            ? undefined
-            : () => {
-                selected = monster.instanceId;
-                draw();
-              },
-          selected === monster.instanceId,
-        );
-      });
+      paintNight(this);
+      const save = readSave(this);
+      const run = save.run;
+      if (!run) return;
+      addTopBar(this, save);
+      const tips = addTooltip(this);
+      this.add.text(48, 58, "Before the fight", { fontFamily: theme.displayFont, fontSize: "28px", color: theme.ink });
+      this.add.text(48, 96, `Enemy: ${room.lines.join("  ")}`, { fontFamily: theme.uiFont, fontSize: "16px", color: theme.muted });
+      this.add.text(180, 140, "Your Walk", { fontFamily: theme.uiFont, fontSize: "16px", color: theme.ink }).setOrigin(0.5);
+      this.add.text(980, 140, "Enemy Walk", { fontFamily: theme.uiFont, fontSize: "16px", color: theme.ink }).setOrigin(0.5);
       walk.forEach((id, slot) => {
-        const monster = active.bag.find((entry) => entry.instanceId === id);
-        chip(
-          this,
-          240 + slot * 220,
-          430,
-          190,
-          72,
-          monster ? `${slot === 0 ? "Front" : `Slot ${slot}`}\n${label(monster, latest.items)}` : `${slot === 0 ? "Front" : `Slot ${slot}`}\nEmpty`,
-          theme.panel,
-          () => {
-            if (selected && !grave.has(selected)) {
-              for (let other = 0; other < 4; other += 1) {
-                if (walk[other] === selected) {
-                  walk[other] = null;
-                }
-              }
-              walk[slot] = selected;
-            } else {
-              walk[slot] = null;
-            }
-            draw();
-          },
-        );
+        const monster = run.bag.find((entry) => entry.instanceId === id);
+        const x = 80 + slot * 150;
+        if (!monster) {
+          this.add.rectangle(x, 250, 132, 80, 0x241c16).setStrokeStyle(2, theme.stroke);
+          this.add.text(x, 250, slot === 0 ? "Front\nEmpty" : `Slot ${slot}\nEmpty`, { fontFamily: theme.uiFont, fontSize: "14px", color: theme.muted, align: "center" }).setOrigin(0.5);
+          const hit = this.add.rectangle(x, 250, 132, 80, 0x000000, 0.001).setInteractive({ useHandCursor: true });
+          hit.on("pointerup", () => place(slot));
+          return;
+        }
+        const card = monsterCard(this, x, 270, monster, save.items, () => place(slot));
+        card.setScale(0.86);
       });
-      const block = fieldBlock(latest);
-      const locked = !nav.editOnly && latest.run?.currentNodeId === nav.nodeId;
-      if (!locked) {
-        button(this, 280, 640, 200, 48, "Back", () => this.scene.start(SCENE_KEYS.map));
-      }
-      if (nav.editOnly) {
-        button(this, 900, 640, 280, 48, "Save the Walk", () => {
-          commit(this, assignWalk(readSave(this), walk));
-          this.scene.start(SCENE_KEYS.map);
+      const encounter = climbEncounter(save, nav.nodeId);
+      const enemy = enemySlots(encounter);
+      enemy.forEach((slot, index) => {
+        const x = 820 + index * 110;
+        if (!slot) return;
+        const artCard = monsterCard(
+          this,
+          x,
+          270,
+          { instanceId: `enc-${index}`, cardId: slot.cardId, attack: slot.attack, health: slot.health, trainCount: 0, fusionGeneration: 0 },
+          [],
+        );
+        artCard.setScale(0.78);
+      });
+      this.add.text(48, 430, "Click a bag creature, then a Walk slot. Front is the left slot.", { fontFamily: theme.uiFont, fontSize: "16px", color: theme.muted });
+      livingBag(save).forEach((monster, index) => {
+        const x = 90 + index * 150;
+        const selectedNow = selected === monster.instanceId;
+        const chip = this.add.rectangle(x, 500, 136, 48, selectedNow ? theme.amber : 0x241c16).setInteractive({ useHandCursor: true });
+        this.add.text(x, 500, `${cardInfo(monster.cardId).name}\n${hpOf(monster, save.items)}/${fightStats(monster, save.items).health}`, { fontFamily: theme.uiFont, fontSize: "13px", color: selectedNow ? theme.inkDark : theme.ink, align: "center" }).setOrigin(0.5);
+        chip.on("pointerup", () => {
+          selected = monster.instanceId;
+          draw();
         });
-      } else if (block) {
-        button(this, 900, 640, 420, 56, `Called home\n${block}`, () => {
+        chip.on("pointerover", () => tips.show(x, 500, tipForMonster(monster, save.items)));
+        chip.on("pointerout", () => tips.hide());
+      });
+      const block = fieldBlock(save);
+      if (block) {
+        button(this, 640, 620, 520, 56, `Called home\n${block}`, () => {
           commit(this, calledHome(readSave(this)));
           this.scene.start(SCENE_KEYS.summary);
         });
       } else {
-        const empty = walk.every((id) => !id);
-        button(this, 900, 640, 320, 56, empty ? "Fight\nThe Walk is empty. You field nobody." : "Fight", () => {
+        button(this, 640, 640, 280, 56, "Fight", () => {
           let next = assignWalk(readSave(this), walk);
-          if (next.run?.currentNodeId !== nav.nodeId) {
-            next = moveTo(next, nav.nodeId);
+          const settled = resolveClimbFight(next, nav.nodeId);
+          commit(this, settled.outcome.result === "A" ? next : settled.save);
+          if (settled.outcome.result !== "A") {
+            setNav(this, { kind: "battle", nodeId: nav.nodeId, outcome: settled.outcome, draft: null, relic: null });
+            this.scene.start(SCENE_KEYS.battle);
+            return;
           }
-          const encounterId = encounterFor(next, nav.nodeId);
-          const outcome = playBattle(next, nav.nodeId, encounterId);
-          const kind = next.run?.map.nodes.find((node) => node.id === nav.nodeId)?.type;
-          const reward: RewardKind = kind === "elite" ? "elite" : kind === "boss" ? "boss" : "fight";
-          commit(this, next);
-          setNav(this, { kind: "battle", nodeId: nav.nodeId, reward, outcome });
+          setNav(this, { kind: "battle", nodeId: nav.nodeId, outcome: settled.outcome, draft: settled.draft, relic: settled.relic });
+          this.registry.set("pending", settled.save);
           this.scene.start(SCENE_KEYS.battle);
         });
       }
+    };
+
+    const place = (slot: number): void => {
+      if (!selected) {
+        walk[slot] = null;
+      } else {
+        for (let other = 0; other < 4; other += 1) {
+          if (walk[other] === selected) walk[other] = null;
+        }
+        walk[slot] = selected;
+      }
+      draw();
     };
     draw();
   }
 }
 
-function label(monster: MonsterInstance, items: Parameters<typeof fightStats>[1]): string {
-  const stats = fightStats(monster, items);
-  return `${cardInfo(monster.cardId).name} ${stats.attack}/${stats.health}`;
+function enemySlots(encounterId: string): ({ cardId: string; attack: number; health: number } | null)[] {
+  return encounterById(encounterId).slots;
 }

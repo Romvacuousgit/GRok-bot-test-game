@@ -4,25 +4,24 @@ import {
   createNewSave,
   type OptionRow,
 } from "../flow/play";
-import { createLocalStorageSaveStore } from "../storage/localStorageSave";
+import { createLocalStorageSaveStore, SAVE_STORAGE_KEY } from "../storage/localStorageSave";
 import type { BattleOutcome, SaveData } from "../sim";
 
 export const SAVE_KEY = "save";
 export const NAV_KEY = "nav";
 
-export type RewardKind = "fight" | "elite" | "boss" | "event";
-
 export type Nav =
-  | { kind: "battle"; nodeId: string; reward: RewardKind; outcome: BattleOutcome }
-  | { kind: "draft"; nodeId: string; cardIds: string[]; note: string; pending: SaveData }
+  | { kind: "battle"; nodeId: string; outcome: BattleOutcome; draft: string[] | null; relic: string | null }
+  | { kind: "draft"; nodeId: string; cardIds: string[]; relic: string | null; pending: SaveData }
   | { kind: "event"; nodeId: string; phase: string }
-  | { kind: "kiosk"; nodeId: string; phase: string }
-  | { kind: "stray"; nodeId: string; phase: string; pendingCardId?: string }
-  | { kind: "walk"; nodeId: string; editOnly?: boolean };
+  | { kind: "rest"; nodeId: string; phase: string }
+  | { kind: "shop"; nodeId: string; phase: string }
+  | { kind: "treasure"; nodeId: string }
+  | { kind: "walk"; nodeId: string };
 
 export function readSave(scene: Phaser.Scene): SaveData {
   const value: unknown = scene.registry.get(SAVE_KEY);
-  if (value && typeof value === "object" && "version" in value && (value as SaveData).version === 1) {
+  if (value && typeof value === "object" && "version" in value && (value as SaveData).version === 2) {
     return value as SaveData;
   }
   return createNewSave();
@@ -33,16 +32,31 @@ export function commit(scene: Phaser.Scene, save: SaveData): void {
   createLocalStorageSaveStore(window.localStorage).save(save);
 }
 
-export function bootSave(): SaveData {
+export function bootSave(): { save: SaveData; notice: string | null } {
   try {
-    const existing = createLocalStorageSaveStore(window.localStorage).load();
-    if (existing) {
-      return existing;
+    const store = createLocalStorageSaveStore(window.localStorage);
+    const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+    let notice: string | null = null;
+    if (raw) {
+      try {
+        const version = (JSON.parse(raw) as { version?: unknown }).version;
+        if (version === 1) {
+          notice = "This save is from an earlier night. A new one was started.";
+        }
+      } catch {
+        notice = null;
+      }
     }
+    const existing = store.load();
+    if (existing) {
+      return { save: existing, notice };
+    }
+    const fresh = claimColdStorage(createNewSave());
+    store.save(fresh);
+    return { save: fresh, notice };
   } catch {
-    // Private mode can reject storage. The run still plays in memory.
+    return { save: claimColdStorage(createNewSave()), notice: null };
   }
-  return claimColdStorage(createNewSave());
 }
 
 export function readNav(scene: Phaser.Scene): Nav | null {

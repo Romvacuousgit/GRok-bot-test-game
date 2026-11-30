@@ -7,7 +7,7 @@ import type {
   TrickInstance,
 } from "./types";
 
-export const SAVE_VERSION = 1 as const;
+export const SAVE_VERSION = 2 as const;
 
 export function parseSave(value: unknown): SaveData | null {
   if (!isRecord(value) || value.version !== SAVE_VERSION) {
@@ -74,6 +74,12 @@ export function parseSave(value: unknown): SaveData | null {
   if (larkLineIndex !== undefined) {
     save.larkLineIndex = larkLineIndex;
   }
+  if (value.hintsDismissed !== undefined) {
+    if (typeof value.hintsDismissed !== "boolean") {
+      return null;
+    }
+    save.hintsDismissed = value.hintsDismissed;
+  }
   return save;
 }
 
@@ -94,6 +100,7 @@ function parseRun(value: unknown): RunState | null | undefined {
     (value.equippedTrickId !== null && typeof value.equippedTrickId !== "string") ||
     typeof value.trickSpent !== "boolean" ||
     typeof value.tokensEarnedThisRun !== "number" ||
+    typeof value.gold !== "number" ||
     (value.status !== "active" && value.status !== "won" && value.status !== "lost")
   ) {
     return undefined;
@@ -144,6 +151,7 @@ function parseRun(value: unknown): RunState | null | undefined {
     equippedTrickId: value.equippedTrickId,
     trickSpent: value.trickSpent,
     tokensEarnedThisRun: value.tokensEarnedThisRun,
+    gold: value.gold,
     status: value.status,
   };
 }
@@ -193,7 +201,10 @@ function isNodeType(value: unknown): value is MapNode["type"] {
     value === "event" ||
     value === "stray" ||
     value === "kiosk" ||
-    value === "boss"
+    value === "boss" ||
+    value === "rest" ||
+    value === "shop" ||
+    value === "treasure"
   );
 }
 
@@ -257,6 +268,12 @@ function parseMonster(value: unknown): MonsterInstance | null {
       return null;
     }
     monster.runHealthMod = value.runHealthMod;
+  }
+  if (value.currentHealth !== undefined) {
+    if (typeof value.currentHealth !== "number") {
+      return null;
+    }
+    monster.currentHealth = value.currentHealth;
   }
   return monster;
 }

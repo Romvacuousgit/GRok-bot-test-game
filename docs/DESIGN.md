@@ -15,6 +15,18 @@ Inspiration (atmosphere and loop shape only; do not copy names, characters, or d
 - Lark's dialogue is never a gate, never an unskippable interruption, and never alters the available options. A line may appear beside or after an action; the player can always proceed without waiting on it.
 - There are no hidden or joke rolls after a choice is made. If an event is selected by the run seed, that happens before the player sees the event. The chosen option does exactly what its UI said.
 
+## Climb (current play loop)
+
+The game now climbs one map, bottom to top, instead of the 6-column route. Combat rules later in this file still apply. The 6-column generator remains in the sim so its tests stay valid. Play uses `generateClimb`.
+
+- 15 floors, indexed 0 at the bottom through 14 at the top. Floor 0 is the gate. Floor 14 is one boss. Floor 13 is a camp. The other floors branch across three lanes. Acts are floors 0–4, 5–9, and 10–14. The player sees the whole map and can only step to a connected node above.
+- Node types: Fight, Elite, Event, Camp (rest), Shop, Treasure, Boss. Each icon's tooltip states the reward or the cost.
+- A fight win pays 12 gold and offers 1 of 3 cards. Skip keeps the gold and takes no card. An elite win pays 25 gold, grants one item relic, and the same 1-of-3. A loss or draw on a fight, elite, or the boss ends the climb.
+- Hit points of creatures still in the bag carry from fight to fight. Temporary fight-only health does not. The Graveyard persists. Camp either restores every non-Graveyard creature to full health, or gives one creature +1 permanent attack or +1 permanent health (maximum 3, and Soft Brick cannot gain attack).
+- The shop sells cards for 35 gold, an item for 40, and removal for 25. Removal sends that creature home to the collection. Treasure is 20 gold and one item, both shown before they are taken. The climb starts with 50 gold. Gold is not kept as tokens when the climb ends.
+- A boss win pays 40 gold and adds Redacted Hound, or Missed Shift if the player already has two Redacted Hounds.
+- Save version is 2. A version 1 save is discarded and the game starts fresh, with a notice on the title.
+
 ## Stack and layout
 
 - Language: TypeScript

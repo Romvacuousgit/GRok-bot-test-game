@@ -1,22 +1,25 @@
 import Phaser from "phaser";
 import { cardInfo } from "../../data";
 import {
-  acceptDraft,
-  applyEvent,
-  applyKiosk,
-  declineStray,
-  eventView,
-  kioskView,
-  markEventSeen,
-  playBattle,
-  showLark,
-  strayOffers,
-  takeStray,
-  type Prompt,
-} from "../../flow/play";
+  applyClimbEvent,
+  applyRest,
+  applyShop,
+  climbEventView,
+  livingBag,
+  restTrainView,
+  restView,
+  shopOffers,
+  takeDraft,
+  takeTreasure,
+  treasureReward,
+} from "../../flow/climb";
+import { resolveClimbFight } from "../../flow/climb";
+import type { SaveData } from "../../sim";
+import { addTopBar, paintNight } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readNav, readSave, setNav, type Nav } from "../session";
-import { button, fillBackground, heading } from "../ui";
+import { theme } from "../theme";
+import { button } from "../ui";
 
 export class ChoiceScene extends Phaser.Scene {
   constructor() {
@@ -25,147 +28,139 @@ export class ChoiceScene extends Phaser.Scene {
 
   create(): void {
     const nav = readNav(this);
-    if (!nav || (nav.kind !== "event" && nav.kind !== "kiosk" && nav.kind !== "stray" && nav.kind !== "draft")) {
+    if (!nav || nav.kind === "battle" || nav.kind === "walk") {
       this.scene.start(SCENE_KEYS.map);
       return;
     }
-    fillBackground(this);
+    paintNight(this);
     const save = nav.kind === "draft" ? nav.pending : readSave(this);
-    const prompt = promptFor(save, nav);
-    heading(this, prompt.title, prompt.flavor ?? "");
-    prompt.options.forEach((option, index) => {
-      const y = 150 + index * 68;
-      button(this, 640, y, 980, 60, `${option.label}\n${option.detail}`, () => this.pick(nav, option.id), option.disabled);
+    addTopBar(this, save);
+    const rows = rowsFor(save, nav);
+    this.add.text(48, 58, rows.title, { fontFamily: theme.displayFont, fontSize: "28px", color: theme.ink });
+    if (rows.flavor) {
+      this.add.text(48, 96, rows.flavor, { fontFamily: theme.uiFont, fontSize: "16px", color: theme.muted, wordWrap: { width: 1100 } });
+    }
+    rows.options.forEach((option, index) => {
+      button(this, 640, 170 + index * 72, 1000, 64, `${option.label}\n${option.detail}`, () => this.pick(nav, option.id), option.disabled);
     });
   }
 
-  private pick(nav: Nav, optionId: string): void {
+  private pick(nav: Exclude<Nav, { kind: "battle" } | { kind: "walk" }>, optionId: string): void {
+    const save = nav.kind === "draft" ? nav.pending : readSave(this);
     if (nav.kind === "draft") {
-      commit(this, acceptDraft(nav.pending, nav.nodeId, optionId));
+      commit(this, takeDraft(save, nav.nodeId, optionId === "skip" ? null : optionId));
       this.scene.start(SCENE_KEYS.map);
       return;
     }
-    if (nav.kind === "event") {
-      if (optionId === "buff" || optionId === "return" || optionId === "back" || (optionId === "take" && bagFull(readSave(this)))) {
-        const phase = optionId === "back" ? "" : optionId === "take" ? "take" : optionId;
-        setNav(this, { ...nav, phase });
+    if (nav.kind === "treasure") {
+      commit(this, takeTreasure(save, nav.nodeId));
+      this.scene.start(SCENE_KEYS.map);
+      return;
+    }
+    if (nav.kind === "rest") {
+      if (optionId === "train" || optionId === "back" || optionId.startsWith("train:")) {
+        setNav(this, { ...nav, phase: optionId === "back" ? "" : optionId === "train" ? "train" : optionId });
         this.scene.restart();
         return;
       }
-      if (optionId === "fight") {
-        const save = markEventSeen(readSave(this), nav.nodeId);
-        commit(this, save);
-        const outcome = playBattle(save, nav.nodeId, "c2_a");
-        setNav(this, { kind: "battle", nodeId: nav.nodeId, reward: "event", outcome });
-        this.scene.start(SCENE_KEYS.battle);
-        return;
-      }
-      commit(this, applyEvent(readSave(this), nav.nodeId, optionId));
+      commit(this, applyRest(save, nav.nodeId, optionId));
       this.scene.start(SCENE_KEYS.map);
       return;
     }
-    if (nav.kind === "kiosk") {
-      if (optionId === "claim" || optionId === "enrich" || optionId === "back" || optionId.startsWith("enrich:")) {
-        const phase = optionId === "back" ? "" : optionId;
-        setNav(this, { ...nav, phase });
+    if (nav.kind === "shop") {
+      if (optionId === "remove") {
+        setNav(this, { ...nav, phase: "remove" });
         this.scene.restart();
-        return;
-      }
-      commit(this, applyKiosk(readSave(this), nav.nodeId, optionId));
-      this.scene.start(SCENE_KEYS.map);
-      return;
-    }
-    if (nav.kind === "stray") {
-      if (optionId === "decline") {
-        commit(this, declineStray(readSave(this), nav.nodeId));
-        this.scene.start(SCENE_KEYS.map);
         return;
       }
       if (optionId === "back") {
-        setNav(this, { ...nav, phase: "", pendingCardId: undefined });
+        setNav(this, { ...nav, phase: "" });
         this.scene.restart();
         return;
       }
-      if (optionId.startsWith("release:")) {
-        const cardId = nav.pendingCardId;
-        if (!cardId) {
-          return;
-        }
-        let save = takeStray(readSave(this), nav.nodeId, cardId, optionId.slice("release:".length));
-        save = showLark(save, "stray").save;
-        commit(this, save);
-        this.scene.start(SCENE_KEYS.map);
-        return;
-      }
-      const save = readSave(this);
-      if ((save.run?.bag.length ?? 0) >= 8) {
-        setNav(this, { ...nav, phase: "release", pendingCardId: optionId });
-        this.scene.restart();
-        return;
-      }
-      let next = takeStray(save, nav.nodeId, optionId);
-      next = showLark(next, "stray").save;
-      commit(this, next);
+      commit(this, applyShop(save, nav.nodeId, optionId));
       this.scene.start(SCENE_KEYS.map);
+      return;
     }
+    if (optionId === "buff" || optionId === "return" || optionId === "back") {
+      setNav(this, { kind: "event", nodeId: nav.nodeId, phase: optionId === "back" ? "" : optionId });
+      this.scene.restart();
+      return;
+    }
+    if (optionId === "fight") {
+      const marked = applyClimbEvent(save, nav.nodeId, "fight");
+      const base = "fight" in marked ? marked.save : save;
+      const settled = resolveClimbFight(base, nav.nodeId, "c2_a");
+      if (settled.outcome.result !== "A") commit(this, settled.save);
+      else this.registry.set("pending", settled.save);
+      setNav(this, { kind: "battle", nodeId: nav.nodeId, outcome: settled.outcome, draft: settled.draft, relic: settled.relic });
+      this.scene.start(SCENE_KEYS.battle);
+      return;
+    }
+    const applied = applyClimbEvent(save, nav.nodeId, optionId);
+    commit(this, "fight" in applied ? applied.save : applied);
+    this.scene.start(SCENE_KEYS.map);
   }
 }
 
-function bagFull(save: ReturnType<typeof readSave>): boolean {
-  return (save.run?.bag.length ?? 0) >= 8;
-}
-
-function promptFor(save: ReturnType<typeof readSave>, nav: Nav): Prompt {
-  if (nav.kind === "event") {
-    return eventView(save, nav.nodeId, nav.phase);
-  }
-  if (nav.kind === "kiosk") {
-    return kioskView(save, nav.phase);
-  }
+function rowsFor(save: SaveData, nav: Exclude<Nav, { kind: "battle" } | { kind: "walk" }>): { title: string; flavor: string | null; options: { id: string; label: string; detail: string; disabled?: string }[] } {
   if (nav.kind === "draft") {
+    const relic = nav.relic ? `Relic taken: ${cardInfo(nav.relic).name}. ${cardInfo(nav.relic).text}` : "Choose 1 of 3, or skip the card. The gold is already yours.";
     return {
-      title: "Draft",
-      flavor: nav.note,
-      options: nav.cardIds.map((cardId) => {
-        const card = cardInfo(cardId);
-        const stats = card.type === "monster" ? `${card.attack}/${card.health}. ` : "";
-        const place = card.type === "monster" ? "Add it to the bag." : card.type === "item" ? "Add it to your items." : "Add it to your tricks.";
-        return { id: cardId, label: card.name, detail: `${place} ${stats}${card.text}` };
-      }),
-    };
-  }
-  if (nav.kind === "stray" && nav.phase === "release" && nav.pendingCardId) {
-    const run = save.run;
-    const bodies = [...(run?.bag ?? []), ...(run?.graveyard ?? [])];
-    return {
-      title: "The bag is full.",
-      flavor: "Release one creature for the rest of this run, or decline the stray. A released creature still comes home afterward.",
+      title: "Reward",
+      flavor: relic,
       options: [
-        ...bodies.map((monster) => ({
-          id: `release:${monster.instanceId}`,
-          label: `Release ${cardInfo(monster.cardId).name}.`,
-          detail: "It leaves the bag or Graveyard now. Then the stray joins the bag. Gain 1 token.",
-        })),
-        { id: "decline", label: "Decline the stray.", detail: "No creature. No token." },
-        { id: "back", label: "Back.", detail: "Choose a different stray." },
+        ...nav.cardIds.map((cardId) => {
+          const card = cardInfo(cardId);
+          const place = card.type === "monster" ? "Add it to the bag." : card.type === "item" ? "Add it to your items." : "Add it to your tricks.";
+          return { id: cardId, label: card.name, detail: `${place} ${card.type === "monster" ? `${card.attack}/${card.health}. ` : ""}${card.text}` };
+        }),
+        { id: "skip", label: "Skip the card.", detail: "Keep the gold. Take nothing else." },
       ],
     };
   }
-  const offers = nav.kind === "stray" ? strayOffers(save, nav.nodeId) : [];
-  const full = bagFull(save);
-  return {
-    title: "A stray followed.",
-    flavor: null,
-    options: [
-      ...offers.map((cardId) => {
-        const card = cardInfo(cardId);
-        return {
-          id: cardId,
-          label: `Take ${card.name}.`,
-          detail: `Add ${card.name} ${card.attack}/${card.health} to the bag. ${card.text} Gain 1 token.${full ? " The bag is full, so you must release one first." : ""}`,
-        };
-      }),
-      ...(full ? [{ id: "decline", label: "Decline the stray.", detail: "No creature. No token." }] : []),
-    ],
-  };
+  if (nav.kind === "treasure") {
+    const reward = treasureReward(save, nav.nodeId);
+    const item = cardInfo(reward.itemId);
+    return {
+      title: "Treasure",
+      flavor: null,
+      options: [{ id: "take", label: `Take ${reward.gold} gold and ${item.name}.`, detail: item.text }],
+    };
+  }
+  if (nav.kind === "rest") {
+    return nav.phase === "" ? restView(save) : restTrainView(save, nav.phase);
+  }
+  if (nav.kind === "shop") {
+    if (nav.phase === "remove") {
+      return {
+        title: "Remove a creature.",
+        flavor: "Pay 25 gold. It leaves the climb and goes home to the collection.",
+        options: [
+          ...livingBag(save).map((monster) => ({
+            id: `remove:${monster.instanceId}`,
+            label: `Remove ${cardInfo(monster.cardId).name} for 25 gold.`,
+            detail: "It is back in the collection. It is not in the Graveyard.",
+            ...((save.run?.gold ?? 0) < 25 ? { disabled: "Need 25 gold." } : {}),
+          })),
+          { id: "back", label: "Back.", detail: "Return to the shop." },
+        ],
+      };
+    }
+    const gold = save.run?.gold ?? 0;
+    return {
+      title: "Shop",
+      flavor: `You have ${gold} gold. Leaving buys nothing.`,
+      options: [
+        ...shopOffers(save, nav.nodeId).map((offer) => ({
+          id: offer.id,
+          label: offer.label,
+          detail: offer.detail,
+          ...(gold < offer.price ? { disabled: `Need ${offer.price} gold.` } : {}),
+        })),
+        { id: "leave", label: "Leave the shop.", detail: "No purchase." },
+      ],
+    };
+  }
+  return climbEventView(save, nav.nodeId, nav.phase);
 }
