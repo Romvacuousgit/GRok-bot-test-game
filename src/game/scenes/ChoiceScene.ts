@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { cardInfo } from "../../data";
+import { actionById, actionText } from "../../sim/actions";
 import {
   applyClimbEvent,
   applyRest,
@@ -13,7 +14,7 @@ import {
   takeTreasure,
   treasureReward,
 } from "../../flow/climb";
-import { resolveClimbFight } from "../../flow/climb";
+import { beginCombat } from "../../flow/field";
 import type { SaveData } from "../../sim";
 import { addTopBar, instruction, offerCard, paintNight } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
@@ -28,8 +29,8 @@ export class ChoiceScene extends Phaser.Scene {
 
   create(): void {
     const nav = readNav(this);
-    if (!nav || nav.kind === "battle" || nav.kind === "walk") {
-      this.scene.start(SCENE_KEYS.map);
+    if (!nav || nav.kind === "battle" || nav.kind === "walk" || nav.kind === "combat") {
+      this.scene.start(nav?.kind === "combat" ? SCENE_KEYS.battle : SCENE_KEYS.map);
       return;
     }
     const backdrop =
@@ -72,7 +73,11 @@ export class ChoiceScene extends Phaser.Scene {
     }
     if (nav.kind === "draft") {
       nav.cardIds.forEach((cardId, index) => {
-        offerCard(this, 250 + index * 250, 390, cardId, () => this.pick(nav, cardId));
+        if (cardId.startsWith("act:")) {
+          drawActionOffer(this, 250 + index * 250, 390, cardId, () => this.pick(nav, cardId));
+        } else {
+          offerCard(this, 250 + index * 250, 390, cardId, () => this.pick(nav, cardId));
+        }
       });
       button(this, 1040, 390, 200, 72, "Skip the card", () => this.pick(nav, "skip"));
       return;
@@ -89,7 +94,7 @@ export class ChoiceScene extends Phaser.Scene {
     });
   }
 
-  private pick(nav: Exclude<Nav, { kind: "battle" } | { kind: "walk" }>, optionId: string): void {
+  private pick(nav: Exclude<Nav, { kind: "battle" } | { kind: "walk" } | { kind: "combat" }>, optionId: string): void {
     const save = nav.kind === "draft" ? nav.pending : readSave(this);
     if (nav.kind === "draft") {
       commit(this, takeDraft(save, nav.nodeId, optionId === "skip" ? null : optionId));
@@ -102,8 +107,9 @@ export class ChoiceScene extends Phaser.Scene {
       return;
     }
     if (nav.kind === "rest") {
-      if (optionId === "train" || optionId === "back" || optionId.startsWith("train:")) {
-        setNav(this, { ...nav, phase: optionId === "back" ? "" : optionId === "train" ? "train" : optionId });
+      if (optionId === "train" || optionId === "upgrade" || optionId === "back" || optionId.startsWith("train:")) {
+        const phase = optionId === "back" ? "" : optionId === "train" ? "train" : optionId === "upgrade" ? "upgrade" : optionId;
+        setNav(this, { ...nav, phase });
         this.scene.restart();
         return;
       }
@@ -134,10 +140,8 @@ export class ChoiceScene extends Phaser.Scene {
     if (optionId === "fight") {
       const marked = applyClimbEvent(save, nav.nodeId, "fight");
       const base = "fight" in marked ? marked.save : save;
-      const settled = resolveClimbFight(base, nav.nodeId, "c2_a");
-      if (settled.outcome.result !== "A") commit(this, settled.save);
-      else this.registry.set("pending", settled.save);
-      setNav(this, { kind: "battle", nodeId: nav.nodeId, outcome: settled.outcome, draft: settled.draft, relic: settled.relic });
+      commit(this, base);
+      setNav(this, { kind: "combat", nodeId: nav.nodeId, state: beginCombat(base, nav.nodeId, "c2_a") });
       this.scene.start(SCENE_KEYS.battle);
       return;
     }
@@ -147,7 +151,7 @@ export class ChoiceScene extends Phaser.Scene {
   }
 }
 
-function rowsFor(save: SaveData, nav: Exclude<Nav, { kind: "battle" } | { kind: "walk" }>): { title: string; flavor: string | null; options: { id: string; label: string; detail: string; disabled?: string }[] } {
+function rowsFor(save: SaveData, nav: Exclude<Nav, { kind: "battle" } | { kind: "walk" } | { kind: "combat" }>): { title: string; flavor: string | null; options: { id: string; label: string; detail: string; disabled?: string }[] } {
   if (nav.kind === "draft") {
     const relic = nav.relic ? `Relic taken: ${cardInfo(nav.relic).name}. ${cardInfo(nav.relic).text}` : "Choose 1 of 3, or skip the card. The gold is already yours.";
     return {
@@ -207,4 +211,27 @@ function rowsFor(save: SaveData, nav: Exclude<Nav, { kind: "battle" } | { kind: 
     };
   }
   return climbEventView(save, nav.nodeId, nav.phase);
+}
+
+function drawActionOffer(scene: Phaser.Scene, x: number, y: number, cardId: string, onClick: () => void): void {
+  const action = actionById(cardId.slice("act:".length));
+  const root = scene.add.container(x, y);
+  const frame = scene.add.image(0, 0, "frame-trick").setDisplaySize(210, 286);
+  const name = scene.add
+    .text(0, 10, action.name, { fontFamily: theme.displayFont, fontSize: "22px", color: "#1c140c", align: "center", wordWrap: { width: 170 } })
+    .setOrigin(0.5);
+  const body = scene.add
+    .text(0, 70, `Cost ${action.cost}. ${actionText(action, false)}`, {
+      fontFamily: theme.uiFont,
+      fontSize: "16px",
+      color: "#1c140c",
+      align: "center",
+      wordWrap: { width: 170 },
+    })
+    .setOrigin(0.5, 0);
+  root.add([frame, name, body]);
+  frame.setInteractive({ useHandCursor: true });
+  frame.on("pointerover", () => root.setY(y - 10));
+  frame.on("pointerout", () => root.setY(y));
+  frame.on("pointerup", onClick);
 }

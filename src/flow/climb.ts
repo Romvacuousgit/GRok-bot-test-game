@@ -1,4 +1,5 @@
 import { cardInfo, eliteFirst, elitePool, fightPools, itemIds, monsterIds, rewardPool, trickIds } from "../data";
+import { actionById, actionText, actionsForSource, rewardActionIds } from "../sim/actions";
 import {
   assignWalk,
   closeRun,
@@ -78,6 +79,8 @@ export function startClimb(
       trickSpent: false,
       tokensEarnedThisRun: 0,
       gold: STARTING_GOLD,
+      library: [],
+      upgrades: [],
       status: "active",
     },
   };
@@ -205,8 +208,25 @@ export function resolveClimbFight(
 }
 
 export function takeDraft(save: SaveData, nodeId: string, cardId: string | null): SaveData {
-  const next = cardId ? giveCard(save, cardId) : save;
-  return markCleared(next, nodeId);
+  if (!cardId) {
+    return markCleared(save, nodeId);
+  }
+  if (cardId.startsWith("act:")) {
+    const run = need(save);
+    const defId = cardId.slice("act:".length);
+    return markCleared(
+      {
+        ...save,
+        nextInstanceSeq: save.nextInstanceSeq + 1,
+        run: {
+          ...run,
+          library: [...run.library, { instanceId: `c_${save.nextInstanceSeq}`, defId, upgrade: false }],
+        },
+      },
+      nodeId,
+    );
+  }
+  return markCleared(giveCard(save, cardId), nodeId);
 }
 
 export function restView(save: SaveData): Prompt {
@@ -229,11 +249,44 @@ export function restView(save: SaveData): Prompt {
         detail: "Choose a creature, then +1 attack or +1 health. Maximum 3 trains. No gold.",
         ...(livingBag(save).some((monster) => monster.trainCount < 3) ? {} : { disabled: "Every creature has trained 3 times." }),
       },
+      {
+        id: "upgrade",
+        label: "Upgrade a card.",
+        detail: "Choose one action. Its main number rises by 3. No gold.",
+      },
     ],
   };
 }
 
 export function restTrainView(save: SaveData, phase: string): Prompt {
+  if (phase === "upgrade") {
+    const run = need(save);
+    const options = [
+      ...livingBag(save).flatMap((monster) =>
+        actionsForSource(monster.cardId).map((action) => {
+          const key = `${monster.instanceId}:${action.id}`;
+          const done = run.upgrades.includes(key);
+          return {
+            id: `upgrade:${key}`,
+            label: `Upgrade ${action.name}.`,
+            detail: `${cardInfo(monster.cardId).name}. ${done ? "Already upgraded." : `${actionText(action, false)} The main number rises by 3.`}`,
+            ...(done ? { disabled: "Already upgraded." } : {}),
+          };
+        }),
+      ),
+      ...run.library.map((card) => {
+        const action = actionById(card.defId);
+        return {
+          id: `upgrade:lib:${card.instanceId}`,
+          label: `Upgrade ${action.name}.`,
+          detail: card.upgrade ? "Already upgraded." : `${action.text} The main number rises by 3.`,
+          ...(card.upgrade ? { disabled: "Already upgraded." } : {}),
+        };
+      }),
+      { id: "back", label: "Back.", detail: "Return to the camp choices." },
+    ];
+    return { title: "Upgrade a card.", flavor: "The effect is written on the button. No gold.", options };
+  }
   if (phase.startsWith("train:")) {
     const id = phase.slice("train:".length);
     const monster = livingBag(save).find((entry) => entry.instanceId === id);
@@ -294,6 +347,27 @@ export function applyRest(save: SaveData, nodeId: string, optionId: string): Sav
       nodeId,
     );
   }
+  if (optionId.startsWith("upgrade:")) {
+    const run = need(save);
+    const key = optionId.slice("upgrade:".length);
+    if (key.startsWith("lib:")) {
+      const id = key.slice("lib:".length);
+      if (!run.library.some((card) => card.instanceId === id)) {
+        throw new Error("That card is not in the deck.");
+      }
+      return markCleared(
+        {
+          ...save,
+          run: { ...run, library: run.library.map((card) => (card.instanceId === id ? { ...card, upgrade: true } : card)) },
+        },
+        nodeId,
+      );
+    }
+    if (!key.includes(":")) {
+      throw new Error("That card cannot be upgraded.");
+    }
+    return markCleared({ ...save, run: { ...run, upgrades: run.upgrades.includes(key) ? run.upgrades : [...run.upgrades, key] } }, nodeId);
+  }
   if (optionId.startsWith("train-atk:") || optionId.startsWith("train-hp:")) {
     const attack = optionId.startsWith("train-atk:");
     const id = optionId.slice(attack ? "train-atk:".length : "train-hp:".length);
@@ -333,6 +407,8 @@ export function shopOffers(save: SaveData, nodeId: string): ShopOffer[] {
   const run = need(save);
   const rng = mulberry32(hashSeed(run.seed, "shop", nodeId));
   const cards = pickOffers(rng, [...monsterIds, ...trickIds], (id) => countCard(save, id), 3);
+  const actionId = pick(rng, rewardActionIds);
+  const action = actionById(actionId);
   const item = pick(rng, itemIds);
   const offers: ShopOffer[] = cards.map((cardId) => {
     const card = cardInfo(cardId);
@@ -346,6 +422,14 @@ export function shopOffers(save: SaveData, nodeId: string): ShopOffer[] {
     };
   });
   const itemCard = cardInfo(item);
+  offers.push({
+    id: `buyact:${actionId}`,
+    kind: "card",
+    cardId: actionId,
+    price: CARD_PRICE,
+    label: `Buy ${action.name} for ${CARD_PRICE} gold.`,
+    detail: `${action.text} It joins your deck.`,
+  });
   offers.push({
     id: `buy:${item}`,
     kind: "item",
@@ -361,6 +445,16 @@ export function shopOffers(save: SaveData, nodeId: string): ShopOffer[] {
     label: `Remove a creature for ${REMOVAL_PRICE} gold.`,
     detail: "It leaves this climb and goes home to the collection.",
   });
+  for (const card of run.library) {
+    const learned = actionById(card.defId);
+    offers.push({
+      id: `unlearn:${card.instanceId}`,
+      kind: "removal",
+      price: REMOVAL_PRICE,
+      label: `Remove ${learned.name} for ${REMOVAL_PRICE} gold.`,
+      detail: "It leaves your deck. The creature stays.",
+    });
+  }
   return offers;
 }
 
@@ -393,6 +487,38 @@ export function applyShop(save: SaveData, nodeId: string, optionId: string): Sav
           graveyard: run.graveyard.filter((entry) => entry.instanceId !== id),
           walk: run.walk.map((slot) => (slot === id ? null : slot)),
         },
+      },
+      nodeId,
+    );
+  }
+  if (optionId.startsWith("buyact:")) {
+    const defId = optionId.slice("buyact:".length);
+    if (run.gold < CARD_PRICE) {
+      throw new Error("Not enough gold.");
+    }
+    actionById(defId);
+    return markCleared(
+      {
+        ...save,
+        nextInstanceSeq: save.nextInstanceSeq + 1,
+        run: {
+          ...run,
+          gold: run.gold - CARD_PRICE,
+          library: [...run.library, { instanceId: `c_${save.nextInstanceSeq}`, defId, upgrade: false }],
+        },
+      },
+      nodeId,
+    );
+  }
+  if (optionId.startsWith("unlearn:")) {
+    const id = optionId.slice("unlearn:".length);
+    if (run.gold < REMOVAL_PRICE || !run.library.some((card) => card.instanceId === id)) {
+      throw new Error("That card cannot be removed.");
+    }
+    return markCleared(
+      {
+        ...save,
+        run: { ...run, gold: run.gold - REMOVAL_PRICE, library: run.library.filter((card) => card.instanceId !== id) },
       },
       nodeId,
     );

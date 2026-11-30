@@ -54,7 +54,7 @@ const ui = [
   "inventory_error",
 ] as const;
 
-const backgrounds = ["title", "map", "battle", "camp", "shop", "event", "treasure", "roster", "summary"] as const;
+const backgrounds = ["title", "map", "battle", "camp", "shop", "event", "treasure", "roster", "summary", "pound"] as const;
 
 export const artFiles: Record<string, string> = {};
 

@@ -67,8 +67,8 @@ export class MenuScene extends Phaser.Scene {
     if (active) {
       button(this, width / 2 + 80, 360, 360, 64, "Continue", () => this.scene.start(SCENE_KEYS.map));
     } else {
-      button(this, width / 2 + 80, 340, 460, 72, "Start a run\nPack a bag of up to 6 and open the gate.", () => {
-        this.scene.start(SCENE_KEYS.roster);
+      button(this, width / 2 + 80, 340, 460, 72, "Search the Pound\nLook through the kennels for a bag.", () => {
+        this.scene.start(SCENE_KEYS.search);
       });
     }
     button(this, width / 2 + 80, 450, 460, 72, "New game\nErase the save. This cannot be undone.", () => {

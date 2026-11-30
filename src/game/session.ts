@@ -17,11 +17,12 @@ export type Nav =
   | { kind: "rest"; nodeId: string; phase: string }
   | { kind: "shop"; nodeId: string; phase: string }
   | { kind: "treasure"; nodeId: string }
-  | { kind: "walk"; nodeId: string };
+  | { kind: "walk"; nodeId: string }
+  | { kind: "combat"; nodeId: string; state: import("../sim/combat").CombatState };
 
 export function readSave(scene: Phaser.Scene): SaveData {
   const value: unknown = scene.registry.get(SAVE_KEY);
-  if (value && typeof value === "object" && "version" in value && (value as SaveData).version === 2) {
+  if (value && typeof value === "object" && "version" in value && (value as SaveData).version === 3) {
     return value as SaveData;
   }
   return createNewSave();
@@ -40,7 +41,7 @@ export function bootSave(): { save: SaveData; notice: string | null } {
     if (raw) {
       try {
         const version = (JSON.parse(raw) as { version?: unknown }).version;
-        if (version === 1) {
+        if (version === 1 || version === 2) {
           notice = "This save is from an earlier night. A new one was started.";
         }
       } catch {
