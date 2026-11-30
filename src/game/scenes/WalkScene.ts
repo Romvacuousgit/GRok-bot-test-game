@@ -3,7 +3,7 @@ import { cardInfo, encounterById } from "../../data";
 import { climbEncounter, fightRoom, hpOf, livingBag, resolveClimbFight } from "../../flow/climb";
 import { assignWalk, calledHome, fieldBlock } from "../../flow/play";
 import { fightStats } from "../../sim";
-import { addTooltip, addTopBar, monsterCard, paintNight, tipForMonster } from "../hud";
+import { addTooltip, addTopBar, instruction, monsterCard, paintNight, tipForMonster } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readNav, readSave, setNav } from "../session";
 import { theme } from "../theme";
@@ -31,23 +31,61 @@ export class WalkScene extends Phaser.Scene {
 
     const draw = (): void => {
       this.children.removeAll(true);
-      paintNight(this);
+      paintNight(this, "bg-battle");
       const save = readSave(this);
       const run = save.run;
       if (!run) return;
       addTopBar(this, save);
       const tips = addTooltip(this);
-      this.add.text(48, 58, "Before the fight", { fontFamily: theme.displayFont, fontSize: "28px", color: theme.ink });
-      this.add.text(48, 96, `Enemy: ${room.lines.join("  ")}`, { fontFamily: theme.uiFont, fontSize: "16px", color: theme.muted });
-      this.add.text(180, 140, "Your Walk", { fontFamily: theme.uiFont, fontSize: "16px", color: theme.ink }).setOrigin(0.5);
-      this.add.text(980, 140, "Enemy Walk", { fontFamily: theme.uiFont, fontSize: "16px", color: theme.ink }).setOrigin(0.5);
+      this.add.text(48, 56, "Before the fight", {
+        fontFamily: theme.displayFont,
+        fontSize: "32px",
+        color: theme.ink,
+        stroke: "#1c140c",
+        strokeThickness: 4,
+      });
+      instruction(this, "Arrange your Walk: front fights first.", 96);
+      this.add.text(48, 124, `Enemy: ${room.lines.join("  ")}`, {
+        fontFamily: theme.uiFont,
+        fontSize: "16px",
+        color: theme.ink,
+        stroke: "#1c140c",
+        strokeThickness: 3,
+      });
+      this.add
+        .text(300, 168, "Your Walk", {
+          fontFamily: theme.displayFont,
+          fontSize: "22px",
+          color: theme.ink,
+          stroke: "#1c140c",
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5);
+      this.add
+        .text(980, 168, "Enemy Walk", {
+          fontFamily: theme.displayFont,
+          fontSize: "22px",
+          color: theme.ink,
+          stroke: "#1c140c",
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5);
       walk.forEach((id, slot) => {
         const monster = run.bag.find((entry) => entry.instanceId === id);
         const x = 80 + slot * 150;
         if (!monster) {
-          this.add.rectangle(x, 250, 132, 80, 0x241c16).setStrokeStyle(2, theme.stroke);
-          this.add.text(x, 250, slot === 0 ? "Front\nEmpty" : `Slot ${slot}\nEmpty`, { fontFamily: theme.uiFont, fontSize: "14px", color: theme.muted, align: "center" }).setOrigin(0.5);
-          const hit = this.add.rectangle(x, 250, 132, 80, 0x000000, 0.001).setInteractive({ useHandCursor: true });
+          this.add.image(x, 250, "plaque").setDisplaySize(132, 90);
+          this.add
+            .text(x, 250, slot === 0 ? "Front\nEmpty" : `Slot ${slot}\nEmpty`, {
+              fontFamily: theme.uiFont,
+              fontSize: "14px",
+              color: theme.ink,
+              align: "center",
+              stroke: "#1c140c",
+              strokeThickness: 2,
+            })
+            .setOrigin(0.5);
+          const hit = this.add.rectangle(x, 250, 132, 90, 0x000000, 0.001).setInteractive({ useHandCursor: true });
           hit.on("pointerup", () => place(slot));
           return;
         }
@@ -68,12 +106,27 @@ export class WalkScene extends Phaser.Scene {
         );
         artCard.setScale(0.78);
       });
-      this.add.text(48, 430, "Click a bag creature, then a Walk slot. Front is the left slot.", { fontFamily: theme.uiFont, fontSize: "16px", color: theme.muted });
+      this.add.text(48, 430, "Click a bag creature, then a Walk slot. The left slot is the Front.", {
+        fontFamily: theme.uiFont,
+        fontSize: "16px",
+        color: theme.ink,
+        stroke: "#1c140c",
+        strokeThickness: 3,
+      });
       livingBag(save).forEach((monster, index) => {
         const x = 90 + index * 150;
         const selectedNow = selected === monster.instanceId;
-        const chip = this.add.rectangle(x, 500, 136, 48, selectedNow ? theme.amber : 0x241c16).setInteractive({ useHandCursor: true });
-        this.add.text(x, 500, `${cardInfo(monster.cardId).name}\n${hpOf(monster, save.items)}/${fightStats(monster, save.items).health}`, { fontFamily: theme.uiFont, fontSize: "13px", color: selectedNow ? theme.inkDark : theme.ink, align: "center" }).setOrigin(0.5);
+        const chip = this.add.image(x, 510, "plaque").setDisplaySize(140, 64).setInteractive({ useHandCursor: true });
+        if (selectedNow) chip.setTint(0xffd27a);
+        if (this.textures.exists(monster.cardId)) this.add.image(x - 46, 510, monster.cardId).setDisplaySize(36, 40);
+        this.add.text(x + 16, 510, `${cardInfo(monster.cardId).name}\n${hpOf(monster, save.items)}/${fightStats(monster, save.items).health}`, {
+          fontFamily: theme.uiFont,
+          fontSize: "13px",
+          color: theme.ink,
+          stroke: "#1c140c",
+          strokeThickness: 2,
+          align: "center",
+        }).setOrigin(0.5);
         chip.on("pointerup", () => {
           selected = monster.instanceId;
           draw();

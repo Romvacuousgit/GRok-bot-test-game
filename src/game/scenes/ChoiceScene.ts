@@ -15,7 +15,7 @@ import {
 } from "../../flow/climb";
 import { resolveClimbFight } from "../../flow/climb";
 import type { SaveData } from "../../sim";
-import { addTopBar, paintNight } from "../hud";
+import { addTopBar, instruction, offerCard, paintNight } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readNav, readSave, setNav, type Nav } from "../session";
 import { theme } from "../theme";
@@ -32,16 +32,60 @@ export class ChoiceScene extends Phaser.Scene {
       this.scene.start(SCENE_KEYS.map);
       return;
     }
-    paintNight(this);
+    const backdrop =
+      nav.kind === "rest" ? "bg-camp" : nav.kind === "shop" ? "bg-shop" : nav.kind === "treasure" ? "bg-treasure" : nav.kind === "event" ? "bg-event" : "bg-map";
+    paintNight(this, backdrop);
     const save = nav.kind === "draft" ? nav.pending : readSave(this);
     addTopBar(this, save);
     const rows = rowsFor(save, nav);
-    this.add.text(48, 58, rows.title, { fontFamily: theme.displayFont, fontSize: "28px", color: theme.ink });
-    if (rows.flavor) {
-      this.add.text(48, 96, rows.flavor, { fontFamily: theme.uiFont, fontSize: "16px", color: theme.muted, wordWrap: { width: 1100 } });
+    const help =
+      nav.kind === "draft"
+        ? "Choose a card to add, or skip."
+        : nav.kind === "rest"
+          ? "Heal the team, or train one creature."
+          : nav.kind === "shop"
+            ? "Buy a card, remove one, or leave."
+            : nav.kind === "treasure"
+              ? "Take what is in the chest."
+              : "Read the effect, then choose.";
+    this.add.text(nav.kind === "event" || nav.kind === "rest" ? 280 : 48, 56, rows.title, {
+      fontFamily: theme.displayFont,
+      fontSize: "36px",
+      color: theme.ink,
+      stroke: "#1c140c",
+      strokeThickness: 5,
+    });
+    instruction(this, help, 688);
+    if ((nav.kind === "event" || nav.kind === "rest") && this.textures.exists("lark")) {
+      const portrait = this.add.image(140, 390, "lark").setDisplaySize(200, 260);
+      this.tweens.add({ targets: portrait, y: 378, duration: 1400, yoyo: true, repeat: -1 });
     }
+    if (rows.flavor) {
+      this.add.text(nav.kind === "event" || nav.kind === "rest" ? 280 : 48, 108, rows.flavor, {
+        fontFamily: theme.uiFont,
+        fontSize: "16px",
+        color: theme.ink,
+        stroke: "#1c140c",
+        strokeThickness: 3,
+        wordWrap: { width: nav.kind === "draft" ? 1180 : 900 },
+      });
+    }
+    if (nav.kind === "draft") {
+      nav.cardIds.forEach((cardId, index) => {
+        offerCard(this, 250 + index * 250, 390, cardId, () => this.pick(nav, cardId));
+      });
+      button(this, 1040, 390, 200, 72, "Skip the card", () => this.pick(nav, "skip"));
+      return;
+    }
+    const shift = nav.kind === "event" || nav.kind === "rest";
     rows.options.forEach((option, index) => {
-      button(this, 640, 170 + index * 72, 1000, 64, `${option.label}\n${option.detail}`, () => this.pick(nav, option.id), option.disabled);
+      const raw = option.id.includes(":") ? option.id.slice(option.id.indexOf(":") + 1) : option.id;
+      const artId = this.textures.exists(raw) ? raw : null;
+      const x = shift ? 780 : 690;
+      const y = 168 + index * 70;
+      const width = shift ? 700 : 820;
+      button(this, x, y, width, 62, `${option.label}\n${option.detail}`, () => this.pick(nav, option.id), option.disabled);
+      if (artId) this.add.image(x - width / 2 - 40, y, artId).setDisplaySize(44, 48);
     });
   }
 

@@ -1,8 +1,7 @@
 import Phaser from "phaser";
 import { cardInfo } from "../../data";
 import type { BattleEvent, CardSnap, SaveData, SideId } from "../../sim";
-import { drawMonster } from "../art";
-import { addTopBar, paintNight } from "../hud";
+import { addTopBar, instruction, paintNight } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readNav, readSave, setNav } from "../session";
 import { theme } from "../theme";
@@ -12,7 +11,7 @@ interface Actor {
   card: CardSnap;
   side: SideId;
   root: Phaser.GameObjects.Container;
-  art: Phaser.GameObjects.Graphics;
+  art: Phaser.GameObjects.Image;
   stats: Phaser.GameObjects.Text;
   fill: Phaser.GameObjects.Rectangle;
   glow: Phaser.GameObjects.Rectangle;
@@ -36,8 +35,10 @@ export class BattleScene extends Phaser.Scene {
       this.scene.start(SCENE_KEYS.map);
       return;
     }
-    paintNight(this);
+    paintNight(this, "bg-battle");
     addTopBar(this, readSave(this));
+    if (this.textures.exists("icon-tomb")) this.add.image(1210, 78, "icon-tomb").setDisplaySize(42, 42);
+    instruction(this, "Watch the fight. Skip if you already know the ending.", 120);
     const outcome = nav.outcome;
     const view = emptyView();
     const actors = new Map<string, Actor>();
@@ -45,8 +46,23 @@ export class BattleScene extends Phaser.Scene {
     let cursor = 0;
     let finished = false;
     let wrapped = false;
-    const logText = this.add.text(24, 560, "", { fontFamily: theme.uiFont, fontSize: "15px", color: theme.ink, wordWrap: { width: 900 } });
-    const gyText = this.add.text(24, 500, "", { fontFamily: theme.uiFont, fontSize: "14px", color: theme.muted, wordWrap: { width: 1230 } });
+    this.add.image(420, 590, "plaque").setDisplaySize(780, 100);
+    const logText = this.add.text(50, 555, "", {
+      fontFamily: theme.uiFont,
+      fontSize: "16px",
+      color: theme.ink,
+      stroke: "#1c140c",
+      strokeThickness: 3,
+      wordWrap: { width: 740 },
+    });
+    const gyText = this.add.text(50, 628, "", {
+      fontFamily: theme.uiFont,
+      fontSize: "14px",
+      color: theme.ink,
+      stroke: "#1c140c",
+      strokeThickness: 3,
+      wordWrap: { width: 740 },
+    });
 
     const say = (line: string): void => {
       logLines.push(line);
@@ -63,8 +79,8 @@ export class BattleScene extends Phaser.Scene {
           actor.stats.setText(`${actor.card.attack} atk  ${actor.card.health}/${actor.card.maxHealth}`);
           actor.fill.width = 84 * (actor.card.maxHealth === 0 ? 0 : actor.card.health / actor.card.maxHealth);
           actor.glow.setVisible(slot === 0 && card.health > 0);
-          const x = side === "A" ? 560 - slot * 120 : 740 + slot * 120;
-          const y = side === "A" ? 400 : 230;
+          const x = side === "A" ? 430 - slot * 120 : 850 + slot * 120;
+          const y = 400;
           if (animate) this.tweens.add({ targets: actor.root, x, y, duration: this.fast ? 60 : 180 });
           else actor.root.setPosition(x, y);
           actor.root.setAlpha(card.health <= 0 ? 0.35 : 1);
@@ -75,8 +91,10 @@ export class BattleScene extends Phaser.Scene {
           this.tweens.add({
             targets: actor.root,
             alpha: 0,
-            y: actor.root.y + 30,
-            duration: 280,
+            angle: actor.side === "A" ? -75 : 75,
+            x: 1210,
+            y: 78,
+            duration: this.fast ? 140 : 520,
             onComplete: () => actor.root.destroy(),
           });
           actors.delete(id);
@@ -91,16 +109,33 @@ export class BattleScene extends Phaser.Scene {
         existing.card = card;
         return existing;
       }
-      const glow = this.add.rectangle(0, 96, 96, 4, 0xe0a24a);
-      const art = this.add.graphics();
-      drawMonster(art, card.cardId);
-      art.setScale(0.7);
-      const name = this.add.text(0, 46, cardInfo(card.cardId).name, { fontFamily: theme.uiFont, fontSize: "13px", color: theme.ink, align: "center", wordWrap: { width: 108 } }).setOrigin(0.5);
-      const stats = this.add.text(0, 66, "", { fontFamily: theme.uiFont, fontSize: "13px", color: theme.ink }).setOrigin(0.5);
-      const back = this.add.rectangle(-42, 82, 84, 6, 0x3a2420).setOrigin(0, 0.5);
-      const fill = this.add.rectangle(-42, 82, 84, 6, side === "A" ? 0x6ea86a : 0xc45a4a).setOrigin(0, 0.5);
-      const root = this.add.container(640, 320, [glow, art, name, stats, back, fill]);
-      this.tweens.add({ targets: art, y: 4, duration: 800, yoyo: true, repeat: -1 });
+      const glow = this.add.rectangle(0, 78, 90, 8, 0xe8a23a, 0.35);
+      const art = this.add.image(0, 0, card.cardId).setDisplaySize(120, 132);
+      if (side === "B") art.setFlipX(true);
+      const name = this.add
+        .text(0, 78, cardInfo(card.cardId).name, {
+          fontFamily: theme.displayFont,
+          fontSize: "16px",
+          color: theme.ink,
+          align: "center",
+          stroke: "#1c140c",
+          strokeThickness: 3,
+          wordWrap: { width: 120 },
+        })
+        .setOrigin(0.5);
+      const stats = this.add
+        .text(0, 98, "", {
+          fontFamily: theme.uiFont,
+          fontSize: "14px",
+          color: theme.ink,
+          stroke: "#1c140c",
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5);
+      const back = this.add.rectangle(-42, 116, 84, 8, 0x3a2420).setOrigin(0, 0.5);
+      const fill = this.add.rectangle(-42, 116, 84, 8, side === "A" ? 0x6ea86a : 0xc45a4a).setOrigin(0, 0.5);
+      const root = this.add.container(640, 400, [glow, art, name, stats, back, fill]);
+      this.tweens.add({ targets: art, y: -6, duration: 800 + (card.cardId.length % 5) * 40, yoyo: true, repeat: -1 });
       const actor = { card, side, root, art, stats, fill, glow };
       actors.set(card.instanceId, actor);
       return actor;
@@ -109,9 +144,21 @@ export class BattleScene extends Phaser.Scene {
     const popup = (id: string, text: string): void => {
       const actor = actors.get(id);
       if (!actor) return;
-      const pop = this.add.text(actor.root.x, actor.root.y - 40, text, { fontFamily: theme.uiFont, fontSize: "22px", color: "#f3ead7" }).setOrigin(0.5);
-      this.tweens.add({ targets: pop, y: pop.y - 28, alpha: 0, duration: 500, onComplete: () => pop.destroy() });
-      this.tweens.add({ targets: actor.root, x: actor.root.x + (actor.side === "A" ? 8 : -8), duration: 40, yoyo: true });
+      const pop = this.add
+        .text(actor.root.x, actor.root.y - 70, text, {
+          fontFamily: theme.displayFont,
+          fontSize: "32px",
+          color: "#ffd27a",
+          stroke: "#1c140c",
+          strokeThickness: 5,
+        })
+        .setOrigin(0.5);
+      this.tweens.add({ targets: pop, y: pop.y - 36, alpha: 0, duration: 560, onComplete: () => pop.destroy() });
+      actor.art.setTint(0xfff1c9);
+      this.time.delayedCall(90, () => {
+        if (actor.art.active) actor.art.clearTint();
+      });
+      this.cameras.main.shake(80, 0.004);
     };
 
     const apply = (event: BattleEvent): void => {
@@ -135,8 +182,9 @@ export class BattleScene extends Phaser.Scene {
         popup(event.targetId, `-${event.damage}`);
         const source = actors.get(event.sourceId);
         if (source) {
-          const lunge = source.side === "A" ? 36 : -36;
+          const lunge = source.side === "A" ? 70 : -70;
           this.tweens.add({ targets: source.root, x: source.root.x + lunge, duration: 90, yoyo: true });
+          this.tweens.add({ targets: source.art, scaleX: source.art.scaleX * 1.18, scaleY: source.art.scaleY * 0.82, duration: 80, yoyo: true });
         }
         say(`${cardInfo(findCard(view, event.sourceId)?.cardId ?? "").name || "A creature"} deals ${event.damage}.`);
       } else if (event.type === "statChange") {

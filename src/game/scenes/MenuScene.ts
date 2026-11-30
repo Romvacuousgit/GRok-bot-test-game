@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { createNewSave, showLark } from "../../flow/play";
+import { instruction } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readSave } from "../session";
 import { theme } from "../theme";
@@ -13,17 +14,19 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
-    fillBackground(this);
+    fillBackground(this, "bg-title");
     const { width, height } = this.scale;
     const save = readSave(this);
     const notice = this.registry.get("notice");
     if (typeof notice === "string") {
       this.add
-        .text(width / 2, 120, notice, {
+        .text(width / 2, 48, notice, {
           fontFamily: theme.uiFont,
           fontSize: "16px",
           color: theme.ink,
           align: "center",
+          stroke: "#1c140c",
+          strokeThickness: 3,
           wordWrap: { width: 800 },
         })
         .setOrigin(0.5);
@@ -32,51 +35,61 @@ export class MenuScene extends Phaser.Scene {
     if (arrival.text) {
       commit(this, arrival.save);
     }
+    if (this.textures.exists("lark")) {
+      const portrait = this.add.image(210, 430, "lark").setDisplaySize(230, 300);
+      this.tweens.add({ targets: portrait, y: 418, duration: 1400, yoyo: true, repeat: -1 });
+    }
     this.add
-      .text(width / 2, 180, "The Night Pound", {
+      .text(width / 2 + 80, 150, "The Night Pound", {
         fontFamily: theme.displayFont,
-        fontSize: "64px",
-        color: theme.ink,
+        fontSize: "72px",
+        color: "#f3c56b",
+        stroke: "#1c140c",
+        strokeThickness: 8,
       })
       .setOrigin(0.5);
-    this.add.rectangle(width / 2, 230, 280, 2, theme.amber);
     if (arrival.text) {
       this.add
-        .text(width / 2, 270, arrival.text, {
+        .text(width / 2 + 80, 230, arrival.text, {
           fontFamily: theme.uiFont,
-          fontSize: "18px",
-          color: theme.muted,
+          fontSize: "20px",
+          color: theme.ink,
           align: "center",
-          wordWrap: { width: 760 },
+          stroke: "#1c140c",
+          strokeThickness: 3,
+          wordWrap: { width: 640 },
         })
         .setOrigin(0.5);
     }
+    instruction(this, "Start a run, or erase the save and begin again.", height - 28);
 
     const active = save.run?.status === "active";
     if (active) {
-      button(this, width / 2, 390, 360, 52, "Continue", () => this.scene.start(SCENE_KEYS.map));
+      button(this, width / 2 + 80, 360, 360, 64, "Continue", () => this.scene.start(SCENE_KEYS.map));
     } else {
-      button(this, width / 2, 390, 420, 64, "Start a run\nPack a bag of up to 6 and open the gate.", () => {
+      button(this, width / 2 + 80, 340, 460, 72, "Start a run\nPack a bag of up to 6 and open the gate.", () => {
         this.scene.start(SCENE_KEYS.roster);
       });
     }
-    button(this, width / 2, 490, 420, 64, "New game\nErase the save. This cannot be undone.", () => {
+    button(this, width / 2 + 80, 450, 460, 72, "New game\nErase the save. This cannot be undone.", () => {
       this.confirming = true;
       this.scene.restart();
     });
     if (this.confirming) {
       this.confirming = false;
-      button(this, width / 2 - 160, 590, 280, 52, "Erase and start over", () => {
+      button(this, width / 2 - 40, 560, 280, 56, "Erase and start over", () => {
         commit(this, createNewSave());
         this.scene.restart();
       });
-      button(this, width / 2 + 160, 590, 200, 52, "Cancel", () => this.scene.restart());
+      button(this, width / 2 + 280, 560, 200, 56, "Cancel", () => this.scene.restart());
     }
     this.add
-      .text(width / 2, height - 36, `Tokens ${readSave(this).tokens}`, {
+      .text(width - 80, height - 28, `Tokens ${readSave(this).tokens}`, {
         fontFamily: theme.uiFont,
         fontSize: "16px",
-        color: theme.muted,
+        color: theme.ink,
+        stroke: "#1c140c",
+        strokeThickness: 3,
       })
       .setOrigin(0.5);
   }

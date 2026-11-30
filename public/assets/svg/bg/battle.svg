@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="#141a2e"/>
+  <circle cx="1040" cy="120" r="54" fill="#f3e2c4"/>
+  <circle cx="1060" cy="108" r="48" fill="#141a2e"/>
+  <circle cx="180" cy="80" r="2" fill="#f3e2c4"/><circle cx="260" cy="140" r="1.5" fill="#f3e2c4"/><circle cx="420" cy="60" r="2" fill="#f3e2c4"/><circle cx="640" cy="100" r="1.5" fill="#f3e2c4"/><circle cx="860" cy="70" r="2" fill="#f3e2c4"/>
+    <path d="M0 300 Q200 250 420 300 T860 270 T1280 310 V720 H0 Z" fill="#1c2c34"/>
+    <path d="M0 430 Q320 380 640 440 T1280 400 V720 H0 Z" fill="#2a241c"/>
+    <path d="M0 500 H1280 V720 H0 Z" fill="#1a1814"/>
+    <g stroke="#1c140c" stroke-width="4">
+      <path d="M80 430 V300 H120 V430" fill="#3a2a22"/>
+      <path d="M90 300 Q100 270 110 300" fill="#f3c56b"/>
+      <path d="M1160 360 V240 H1200 V360" fill="#3a2a22"/>
+      <circle cx="1180" cy="230" r="14" fill="#f3c56b"/>
+    </g>
+    <path d="M200 460 Q400 430 640 470 T1100 440" fill="none" stroke="#8aa0a8" stroke-width="18" opacity="0.25"/></svg>

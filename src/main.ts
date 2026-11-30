@@ -5,10 +5,12 @@ if (!parent) {
   throw new Error("Missing #app mount point.");
 }
 
-const game = createGame(parent);
-
-if (import.meta.hot) {
-  import.meta.hot.dispose(() => {
-    game.destroy(true);
-  });
-}
+void (async () => {
+  await Promise.all([document.fonts.load("64px Creepster"), document.fonts.load("18px Nunito")]);
+  const game = createGame(parent);
+  if (import.meta.hot) {
+    import.meta.hot.dispose(() => {
+      game.destroy(true);
+    });
+  }
+})();
