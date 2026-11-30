@@ -1,119 +1,130 @@
 import Phaser from "phaser";
-import { cardInfo } from "../../data";
-import { currentNode, moveTo, reachableNodes, showLark } from "../../flow/play";
+import { climbNodes, enterClimb } from "../../flow/climb";
 import type { MapNode } from "../../sim";
+import { drawNodeIcon, nodeBlurb, nodeColor } from "../art";
+import { addTooltip, addTopBar, paintNight } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readSave, setNav } from "../session";
 import { theme } from "../theme";
-import { button, fillBackground, heading } from "../ui";
-
-const columnX = [150, 310, 470, 630, 790, 960];
-const rowY = [210, 350, 490];
+import { button } from "../ui";
 
 export class MapScene extends Phaser.Scene {
-  private showGrave = false;
-  private lark = "";
-
   constructor() {
     super(SCENE_KEYS.map);
   }
 
   create(): void {
-    this.draw();
-  }
-
-  private draw(): void {
-    this.children.removeAll(true);
-    fillBackground(this);
     const save = readSave(this);
     const run = save.run;
     if (!run || run.status !== "active") {
+      this.scene.start(run ? SCENE_KEYS.summary : SCENE_KEYS.menu);
+      return;
+    }
+    if (!run.currentNodeId.startsWith("f")) {
       this.scene.start(SCENE_KEYS.summary);
       return;
     }
-    const here = currentNode(save);
+    const { here, next } = climbNodes(save);
     if (here.type !== "start" && !here.cleared) {
-      this.enter(here);
+      this.open(here);
       return;
     }
-    const open = new Set(reachableNodes(save).map((node) => node.id));
-    heading(
-      this,
-      "Streets",
-      `${here.type} ${here.id}. Tokens ${save.tokens}. Bag ${run.bag.length}. Graveyard ${run.graveyard.length}. ${this.lark}`,
-    );
+    paintNight(this);
+    addTopBar(this, save);
+    const tips = addTooltip(this);
+    this.add.text(48, 58, "The climb", { fontFamily: theme.displayFont, fontSize: "28px", color: theme.ink });
+    for (const [floor, label] of [
+      [1, "Act I"],
+      [6, "Act II"],
+      [11, "Act III"],
+    ] as const) {
+      this.add.text(70, floorY(floor), label, { fontFamily: theme.uiFont, fontSize: "14px", color: theme.muted }).setOrigin(0, 0.5);
+    }
+    const open = new Set(next.map((node) => node.id));
     const graphics = this.add.graphics();
+    graphics.lineStyle(3, 0x5c4a32, 0.9);
     for (const edge of run.map.edges) {
       const from = run.map.nodes.find((node) => node.id === edge.from);
       const to = run.map.nodes.find((node) => node.id === edge.to);
-      if (!from || !to) {
-        continue;
-      }
-      const lit = run.visitedNodeIds.includes(from.id) && run.visitedNodeIds.includes(to.id);
-      graphics.lineStyle(2, lit ? theme.amber : 0x3a342c, lit ? 1 : 0.7);
-      graphics.lineBetween(columnX[from.col] ?? 0, rowY[from.row] ?? 0, columnX[to.col] ?? 0, rowY[to.row] ?? 0);
+      if (!from || !to) continue;
+      graphics.lineBetween(nodeX(from.row), floorY(from.col), nodeX(to.row), floorY(to.col));
     }
     for (const node of run.map.nodes) {
-      const x = columnX[node.col] ?? 0;
-      const y = rowY[node.row] ?? 0;
-      const reachable = open.has(node.id);
-      const fill = node.id === here.id ? theme.amber : node.cleared ? 0x2c3138 : theme.panel;
-      const circle = this.add.circle(x, y, 26, fill).setStrokeStyle(reachable ? 3 : 1, reachable ? theme.stroke : 0x5c5348);
-      if (reachable) {
-        circle.setInteractive({ useHandCursor: true });
-        circle.on("pointerup", () => this.enter(node));
+      const x = nodeX(node.row);
+      const y = floorY(node.col);
+      const icon = this.add.graphics({ x, y });
+      drawNodeIcon(icon, node.type);
+      if (node.cleared) icon.setAlpha(0.45);
+      if (node.id === here.id) {
+        this.add.circle(x, y, 20, nodeColor(node.type), 0.35);
       }
       this.add
-        .text(x, y + 36, node.type, { fontFamily: theme.uiFont, fontSize: "14px", color: theme.ink })
+        .text(x, y + 18, label(node.type), { fontFamily: theme.uiFont, fontSize: "11px", color: theme.ink })
         .setOrigin(0.5, 0);
-    }
-    if (this.showGrave) {
-      const lines = run.graveyard.length
-        ? run.graveyard.map((monster, index) => `${index === run.graveyard.length - 1 ? "Top" : index + 1}. ${cardInfo(monster.cardId).name}`).join("\n")
-        : "Empty.";
-      this.add
-        .text(1040, 180, `Graveyard\n${lines}`, {
-          fontFamily: theme.uiFont,
-          fontSize: "14px",
-          color: theme.ink,
-          wordWrap: { width: 200 },
-        })
-        .setOrigin(0, 0);
-    }
-    button(this, 1040, 640, 160, 44, "Set Walk", () => {
-      setNav(this, { kind: "walk", nodeId: here.id, editOnly: true });
-      this.scene.start(SCENE_KEYS.walk);
-    });
-    button(this, 860, 640, 160, 44, "Graveyard", () => {
-      const noted = showLark(readSave(this), "gy");
-      this.lark = noted.text ?? "";
-      if (noted.text) {
-        commit(this, noted.save);
+      const reachable = open.has(node.id);
+      const hit = this.add.circle(x, y, 18, 0x000000, 0.001);
+      if (reachable) {
+        hit.setInteractive({ useHandCursor: true });
+        hit.on("pointerover", () => tips.show(x, y, `${label(node.type)}\n${nodeBlurb(node.type)}`));
+        hit.on("pointerout", () => tips.hide());
+        hit.on("pointerup", () => {
+          const moved = enterClimb(readSave(this), node.id);
+          commit(this, moved);
+          this.open(node);
+        });
       }
-      this.showGrave = !this.showGrave;
-      this.draw();
-    });
+    }
+    if (!save.hintsDismissed) {
+      this.add.rectangle(640, 360, 760, 220, 0x1a140e, 0.96).setStrokeStyle(3, theme.amber).setInteractive();
+      this.add
+        .text(640, 300, "The Front is the creature nearest the middle of a fight. It takes the hits.\nThe Walk is your four slots. You can reorder them before each fight.\nThe Graveyard keeps fainted creatures for this climb. They are not gone.", {
+          fontFamily: theme.uiFont,
+          fontSize: "18px",
+          color: theme.ink,
+          align: "center",
+          wordWrap: { width: 700 },
+        })
+        .setOrigin(0.5);
+      button(this, 640, 420, 220, 44, "Got it", () => {
+        commit(this, { ...readSave(this), hintsDismissed: true });
+        this.scene.restart();
+      });
+    }
   }
 
-  private enter(node: MapNode): void {
+  private open(node: MapNode): void {
     if (node.type === "fight" || node.type === "elite" || node.type === "boss") {
       setNav(this, { kind: "walk", nodeId: node.id });
       this.scene.start(SCENE_KEYS.walk);
       return;
     }
-    const here = currentNode(readSave(this));
-    let save = readSave(this);
-    if (here.id !== node.id) {
-      save = moveTo(save, node.id);
-      commit(this, save);
-    }
-    if (node.type === "event") {
-      setNav(this, { kind: "event", nodeId: node.id, phase: "" });
-    } else if (node.type === "kiosk") {
-      setNav(this, { kind: "kiosk", nodeId: node.id, phase: "" });
-    } else {
-      setNav(this, { kind: "stray", nodeId: node.id, phase: "" });
+    if (node.type === "rest") setNav(this, { kind: "rest", nodeId: node.id, phase: "" });
+    else if (node.type === "shop") setNav(this, { kind: "shop", nodeId: node.id, phase: "" });
+    else if (node.type === "treasure") setNav(this, { kind: "treasure", nodeId: node.id });
+    else if (node.type === "event") setNav(this, { kind: "event", nodeId: node.id, phase: "" });
+    else {
+      this.scene.restart();
+      return;
     }
     this.scene.start(SCENE_KEYS.choice);
   }
+}
+
+function floorY(floor: number): number {
+  return 630 - floor * 36;
+}
+
+function nodeX(row: number): number {
+  return 430 + row * 170;
+}
+
+function label(type: string): string {
+  if (type === "fight") return "Fight";
+  if (type === "elite") return "Elite";
+  if (type === "event") return "Event";
+  if (type === "rest") return "Camp";
+  if (type === "shop") return "Shop";
+  if (type === "treasure") return "Treasure";
+  if (type === "boss") return "Boss";
+  return "Gate";
 }

@@ -197,7 +197,7 @@ function toBattle(instance: MonsterInstance, items: ItemInstance[]): BattleMonst
     instanceId: instance.instanceId,
     cardId: instance.cardId,
     attack: Math.max(0, attack),
-    health: Math.max(0, maxHealth),
+    health: carriedHealth(instance.currentHealth, maxHealth),
     maxHealth: Math.max(1, maxHealth),
     flags: { hasBeenFront: false },
     tempAttack: 0,
@@ -208,6 +208,14 @@ function toBattle(instance: MonsterInstance, items: ItemInstance[]): BattleMonst
     monster.itemCardId = item.cardId;
   }
   return monster;
+}
+
+function carriedHealth(current: number | undefined, maxHealth: number): number {
+  const cap = Math.max(0, maxHealth);
+  if (current === undefined) {
+    return cap;
+  }
+  return Math.max(0, Math.min(current, cap));
 }
 
 function clashAttack(monster: BattleMonster, graveyardSize: number): number {

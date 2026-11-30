@@ -8,8 +8,12 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
-    const save = bootSave();
+    const booted = bootSave();
+    const save = booted.save;
     commit(this, save);
+    if (booted.notice) {
+      this.registry.set("notice", booted.notice);
+    }
     if (save.run?.status === "active") {
       this.scene.start(SCENE_KEYS.map);
       return;

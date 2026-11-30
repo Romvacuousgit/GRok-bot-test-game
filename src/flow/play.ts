@@ -45,7 +45,7 @@ export interface Prompt {
 
 export function createNewSave(): SaveData {
   let save: SaveData = {
-    version: 1,
+    version: 2,
     collection: [],
     items: [],
     tricks: [],
@@ -132,6 +132,7 @@ export function startRun(
     equippedTrickId: opts.trickId,
     trickSpent: false,
     tokensEarnedThisRun: 0,
+    gold: 0,
     status: "active",
   };
   const next = { ...save, collection: save.collection.filter((entry) => !opts.bagIds.includes(entry.instanceId)), run };
@@ -744,7 +745,7 @@ function ownedCount(save: SaveData, cardId: string): number {
   );
 }
 
-function giveCard(save: SaveData, cardId: string): SaveData {
+export function giveCard(save: SaveData, cardId: string): SaveData {
   const card = cardInfo(cardId);
   const prefix = card.type === "monster" ? "m" : card.type === "item" ? "i" : "t";
   const minted = mint(save, prefix);
@@ -788,7 +789,7 @@ function gainTokens(save: SaveData, amount: number): SaveData {
   };
 }
 
-function closeRun(save: SaveData, status: "won" | "lost"): SaveData {
+export function closeRun(save: SaveData, status: "won" | "lost"): SaveData {
   const run = active(save);
   const survivors = run.bag.map(stripMods);
   const quiet = [...run.graveyard, ...run.released].map(stripMods);

@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { cardInfo } from "../../data";
-import { attachItem, claimColdStorage, showLark, startRun } from "../../flow/play";
+import { startClimb } from "../../flow/climb";
+import { attachItem, claimColdStorage, showLark } from "../../flow/play";
 import { fightStats, type MonsterInstance } from "../../sim";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readSave } from "../session";
@@ -126,7 +127,7 @@ export class RosterScene extends Phaser.Scene {
 
       button(this, 280, 660, 220, 44, "Back", () => this.scene.start(SCENE_KEYS.menu));
       button(this, 980, 660, 320, 44, "Open the gate", () => {
-        const next = startRun(readSave(this), {
+        const next = startClimb(readSave(this), {
           seed: newRunSeed(),
           bagIds: [...bag],
           walk,

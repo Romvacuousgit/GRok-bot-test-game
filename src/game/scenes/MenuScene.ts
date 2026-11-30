@@ -14,12 +14,24 @@ export class MenuScene extends Phaser.Scene {
 
   create(): void {
     fillBackground(this);
+    const { width, height } = this.scale;
     const save = readSave(this);
+    const notice = this.registry.get("notice");
+    if (typeof notice === "string") {
+      this.add
+        .text(width / 2, 120, notice, {
+          fontFamily: theme.uiFont,
+          fontSize: "16px",
+          color: theme.ink,
+          align: "center",
+          wordWrap: { width: 800 },
+        })
+        .setOrigin(0.5);
+    }
     const arrival = showLark(save, "arrival");
     if (arrival.text) {
       commit(this, arrival.save);
     }
-    const { width, height } = this.scale;
     this.add
       .text(width / 2, 180, "The Night Pound", {
         fontFamily: theme.displayFont,

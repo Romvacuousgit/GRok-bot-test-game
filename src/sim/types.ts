@@ -2,7 +2,17 @@ export type SideId = "A" | "B";
 
 export type CardType = "monster" | "item" | "trick";
 
-export type NodeType = "start" | "fight" | "elite" | "event" | "stray" | "kiosk" | "boss";
+export type NodeType =
+  | "start"
+  | "fight"
+  | "elite"
+  | "event"
+  | "stray"
+  | "kiosk"
+  | "boss"
+  | "rest"
+  | "shop"
+  | "treasure";
 
 export type BattleResult = SideId | "draw";
 
@@ -17,6 +27,8 @@ export interface MonsterInstance {
   attachedItemId?: string;
   runAttackMod?: number;
   runHealthMod?: number;
+  /** Hit points left on this climb. Missing means the creature is at full health. */
+  currentHealth?: number;
 }
 
 export interface ItemInstance {
@@ -164,11 +176,13 @@ export interface RunState {
   equippedTrickId: string | null;
   trickSpent: boolean;
   tokensEarnedThisRun: number;
+  /** Run currency for the shop. The old 6-column path leaves this at 0. */
+  gold: number;
   status: "active" | "won" | "lost";
 }
 
 export interface SaveData {
-  version: 1;
+  version: 2;
   collection: MonsterInstance[];
   items: ItemInstance[];
   tricks: TrickInstance[];
@@ -180,6 +194,7 @@ export interface SaveData {
   settings: {
     volume?: number;
   };
+  hintsDismissed?: boolean;
   run: RunState | null;
 }
 
