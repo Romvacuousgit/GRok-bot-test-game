@@ -6,6 +6,7 @@ import { addTopBar, instruction, paintNight } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readNav, readSave, setNav } from "../session";
 import { theme } from "../theme";
+import { animScale } from "../settings";
 import { button } from "../ui";
 
 export class BattleScene extends Phaser.Scene {
@@ -87,7 +88,7 @@ export class BattleScene extends Phaser.Scene {
         const art = this.add.image(x, y, fighter.cardId).setDisplaySize(110, 120);
         if (enemy) art.setFlipX(true);
         if (dead) art.setAlpha(0.35);
-        else this.tweens.add({ targets: art, y: y - 6, duration: 900, yoyo: true, repeat: -1 });
+        else this.tweens.add({ targets: art, y: y - 6, duration: 900 * animScale(), yoyo: true, repeat: -1 });
       }
       this.add
         .text(x, y + 78, fighter.name, {
@@ -196,7 +197,7 @@ export class BattleScene extends Phaser.Scene {
           })
           .setOrigin(0.5)
           .setDepth(20);
-        this.tweens.add({ targets: pop, y: pop.y - 30, alpha: 0, duration: 700, onComplete: () => pop.destroy() });
+        this.tweens.add({ targets: pop, y: pop.y - 30, alpha: 0, duration: 700 * animScale(), onComplete: () => pop.destroy() });
       });
     };
 

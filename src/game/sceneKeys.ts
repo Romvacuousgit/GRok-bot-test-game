@@ -7,4 +7,5 @@ export const SCENE_KEYS = {
   battle: "battle",
   choice: "choice",
   summary: "summary",
+  shell: "shell",
 } as const;

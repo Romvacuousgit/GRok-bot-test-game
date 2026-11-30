@@ -43,6 +43,8 @@ export interface CombatState {
   intents: Record<string, Intent>;
   log: string[];
   result: "ongoing" | "A" | "B";
+  /** When set, side A loses no hit points. */
+  godMode?: boolean;
 }
 
 export type CombatAction = { type: "play"; cardId: string; targetId: string | null } | { type: "end" };
@@ -96,6 +98,7 @@ export function openCombat(input: OpenCombatInput): CombatState {
     intents: {},
     log: ["The pound steps into the street."],
     result: "ongoing",
+    godMode: false,
   };
   drawInto(state, 5);
   refreshIntents(state);
@@ -214,7 +217,7 @@ function endPlayerTurn(state: CombatState): void {
     const target = state.allies.find((entry) => entry.hp > 0);
     if (intent.kind === "attack") {
       if (target) {
-        const dealt = strike(enemy, target, intent.value);
+        const dealt = strike(state, enemy, target, intent.value);
         state.log.push(dealt > 0 ? `${enemy.name} deals ${dealt}.` : `${enemy.name} deals 0.`);
       }
     } else if (intent.kind === "block") {
@@ -255,7 +258,7 @@ function applyEffects(state: CombatState, actor: Fighter, targets: Fighter[], ef
         if (target.hp <= 0) {
           continue;
         }
-        const dealt = strike(actor, target, effect.amount);
+        const dealt = strike(state, actor, target, effect.amount);
         state.log.push(dealt > 0 ? `${name} deals ${dealt} to ${target.name}.` : `${name} deals 0 to ${target.name}.`);
       }
     } else if (effect.kind === "block") {
@@ -310,7 +313,10 @@ export function outgoingDamage(attacker: Fighter, target: Fighter, base: number)
   return amount;
 }
 
-function strike(attacker: Fighter, target: Fighter, base: number): number {
+function strike(state: CombatState, attacker: Fighter, target: Fighter, base: number): number {
+  if (state.godMode && target.side === "A") {
+    return 0;
+  }
   const amount = outgoingDamage(attacker, target, base);
   if (amount <= 0 || target.hp <= 0) {
     return 0;
@@ -325,6 +331,9 @@ function strike(attacker: Fighter, target: Fighter, base: number): number {
 function tickPoison(state: CombatState, fighters: Fighter[]): void {
   for (const fighter of fighters) {
     if (fighter.hp <= 0 || fighter.poison <= 0) {
+      continue;
+    }
+    if (state.godMode && fighter.side === "A") {
       continue;
     }
     fighter.hp = Math.max(0, fighter.hp - fighter.poison);
@@ -379,6 +388,12 @@ function finishIfDone(state: CombatState): boolean {
     return true;
   }
   return false;
+}
+
+export function drawCards(state: CombatState, count: number): CombatState {
+  const next = JSON.parse(JSON.stringify(state)) as CombatState;
+  drawInto(next, count);
+  return next;
 }
 
 function drawInto(state: CombatState, count: number): void {

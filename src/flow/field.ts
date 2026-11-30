@@ -7,7 +7,7 @@ import { BOSS_GOLD, ELITE_GOLD, FIGHT_GOLD } from "../sim";
 import { climbEncounter, hpOf } from "./climb";
 import { closeRun, giveCard } from "./play";
 
-export function beginCombat(save: SaveData, nodeId: string, encounterOverride?: string): CombatState {
+export function beginCombat(save: SaveData, nodeId: string, encounterOverride?: string, godMode = false): CombatState {
   const run = save.run;
   if (!run) {
     throw new Error("No active run.");
@@ -65,7 +65,7 @@ export function beginCombat(save: SaveData, nodeId: string, encounterOverride?: 
       cards.push({ instanceId: trick.instanceId, defId: action.id, ownerId: null, upgrade: false });
     }
   }
-  return openCombat({
+  const opened = openCombat({
     seed: hashSeed(run.seed, "combat", nodeId),
     allies: party.map((monster) =>
       fighter(monster.instanceId, "A", monster.cardId, cardInfo(monster.cardId).name, hpOf(monster, save.items), monster.attack),
@@ -73,6 +73,8 @@ export function beginCombat(save: SaveData, nodeId: string, encounterOverride?: 
     enemies,
     cards,
   });
+  opened.godMode = godMode;
+  return opened;
 }
 
 export function settleCombat(

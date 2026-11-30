@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { artFiles } from "../assets";
 import { SCENE_KEYS } from "../sceneKeys";
+import { ShellScene } from "./ShellScene";
 import { bootSave, commit } from "../session";
 
 export class BootScene extends Phaser.Scene {
@@ -21,13 +22,10 @@ export class BootScene extends Phaser.Scene {
     if (booted.notice) {
       this.registry.set("notice", booted.notice);
     }
-    if (save.run?.status === "active") {
-      this.scene.start(SCENE_KEYS.map);
-      return;
-    }
-    if (save.run?.status === "won" || save.run?.status === "lost") {
-      this.scene.start(SCENE_KEYS.summary);
-      return;
+    if (!this.scene.get(SCENE_KEYS.shell)) {
+      this.scene.add(SCENE_KEYS.shell, ShellScene, true);
+    } else if (!this.scene.isActive(SCENE_KEYS.shell)) {
+      this.scene.launch(SCENE_KEYS.shell);
     }
     this.scene.start(SCENE_KEYS.menu);
   }
