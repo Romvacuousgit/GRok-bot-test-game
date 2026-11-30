@@ -9,6 +9,7 @@ import { addTopBar, instruction, paintNight } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readNav, readSave, setNav } from "../session";
 import { theme } from "../theme";
+import { readSettings } from "../settings";
 import { button } from "../ui";
 
 export class WalkScene extends Phaser.Scene {
@@ -155,7 +156,7 @@ export class WalkScene extends Phaser.Scene {
           const lineup: (string | null)[] = [party[0] ?? null, party[1] ?? null, party[2] ?? null, null];
           const next = assignWalk(readSave(this), lineup);
           commit(this, next);
-          setNav(this, { kind: "combat", nodeId: nav.nodeId, state: beginCombat(next, nav.nodeId) });
+          setNav(this, { kind: "combat", nodeId: nav.nodeId, state: beginCombat(next, nav.nodeId, undefined, readSettings().godMode) });
           this.scene.start(SCENE_KEYS.battle);
         });
       }

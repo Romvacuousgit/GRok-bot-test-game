@@ -20,6 +20,7 @@ import { addTopBar, instruction, offerCard, paintNight } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readNav, readSave, setNav, type Nav } from "../session";
 import { theme } from "../theme";
+import { readSettings } from "../settings";
 import { button } from "../ui";
 
 export class ChoiceScene extends Phaser.Scene {
@@ -141,7 +142,7 @@ export class ChoiceScene extends Phaser.Scene {
       const marked = applyClimbEvent(save, nav.nodeId, "fight");
       const base = "fight" in marked ? marked.save : save;
       commit(this, base);
-      setNav(this, { kind: "combat", nodeId: nav.nodeId, state: beginCombat(base, nav.nodeId, "c2_a") });
+      setNav(this, { kind: "combat", nodeId: nav.nodeId, state: beginCombat(base, nav.nodeId, "c2_a", readSettings().godMode) });
       this.scene.start(SCENE_KEYS.battle);
       return;
     }

@@ -1,11 +1,12 @@
 import Phaser from "phaser";
 import { climbNodes, enterClimb } from "../../flow/climb";
-import type { MapNode } from "../../sim";
+import type { MapNode, SaveData } from "../../sim";
 import { nodeIconKey } from "../assets";
 import { nodeBlurb, nodeColor } from "../art";
 import { addTooltip, addTopBar, instruction, paintNight } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readSave, setNav } from "../session";
+import { readSettings } from "../settings";
 import { theme } from "../theme";
 import { button } from "../ui";
 
@@ -94,7 +95,7 @@ export class MapScene extends Phaser.Scene {
       if (node.id === here.id) {
         this.add.circle(x, y, 22, nodeColor(node.type), 0.35);
       }
-      const reachable = open.has(node.id);
+      const reachable = readSettings().unlockAll || open.has(node.id);
       if (reachable || node.id === here.id) {
         this.add
           .text(x, y + 20, label(node.type), {
@@ -115,13 +116,15 @@ export class MapScene extends Phaser.Scene {
         hit.on("pointerover", () => tips.show(x, y, `${label(node.type)}\n${nodeBlurb(node.type)}`));
         hit.on("pointerout", () => tips.hide());
         hit.on("pointerup", () => {
-          const moved = enterClimb(readSave(this), node.id);
+          const current = readSave(this);
+          const linked = current.run?.map.edges.some((edge) => edge.from === current.run?.currentNodeId && edge.to === node.id);
+          const moved = linked ? enterClimb(current, node.id) : jumpUnlocked(current, node.id);
           commit(this, moved);
           this.open(node);
         });
       }
     }
-    if (!save.hintsDismissed) {
+    if (!save.hintsDismissed && readSettings().showHints) {
       this.add.image(640, 360, "panel").setDisplaySize(780, 240).setInteractive();
       this.add
         .text(640, 300, "You draw 5 cards and have 3 energy. An attack needs a target. Block resets at the start of your turn.\nEnemies show their intent before you play. A fainted creature's cards leave the deck.\nThe Graveyard keeps fainted creatures for this climb. They are not gone.", {
@@ -155,6 +158,33 @@ export class MapScene extends Phaser.Scene {
     }
     this.scene.start(SCENE_KEYS.choice);
   }
+}
+
+function jumpUnlocked(save: SaveData, nodeId: string): SaveData {
+  const run = save.run;
+  if (!run) {
+    return save;
+  }
+  return {
+    ...save,
+    run: {
+      ...run,
+      currentNodeId: nodeId,
+      visitedNodeIds: run.visitedNodeIds.includes(nodeId) ? run.visitedNodeIds : [...run.visitedNodeIds, nodeId],
+      map: {
+        ...run.map,
+        nodes: run.map.nodes.map((node) => {
+          if (node.id === run.currentNodeId) {
+            return { ...node, cleared: true };
+          }
+          if (node.id === nodeId) {
+            return { ...node, cleared: false };
+          }
+          return node;
+        }),
+      },
+    },
+  };
 }
 
 function floorY(floor: number): number {
