@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="#141a2e"/>
+  <circle cx="1040" cy="120" r="54" fill="#f3e2c4"/>
+  <circle cx="1060" cy="108" r="48" fill="#141a2e"/>
+  <circle cx="180" cy="80" r="2" fill="#f3e2c4"/><circle cx="260" cy="140" r="1.5" fill="#f3e2c4"/><circle cx="420" cy="60" r="2" fill="#f3e2c4"/><circle cx="640" cy="100" r="1.5" fill="#f3e2c4"/><circle cx="860" cy="70" r="2" fill="#f3e2c4"/>
+    <path d="M0 180 Q300 120 640 180 T1280 140 V720 H0 Z" fill="#1b2a28"/>
+    <path d="M0 460 Q240 400 520 470 T980 430 T1280 490 V720 H0 Z" fill="#243832"/>
+    <path d="M80 640 Q200 600 320 640" fill="none" stroke="#5c4a32" stroke-width="8"/>
+    <circle cx="160" cy="300" r="26" fill="#1c3a32" stroke="#0e241e" stroke-width="4"/>
+    <circle cx="1100" cy="260" r="34" fill="#1c3a32" stroke="#0e241e" stroke-width="4"/>
+    <path d="M980 520 L1040 470 L1100 530 Z" fill="#2a2218" stroke="#1c140c" stroke-width="3"/>
+    <g fill="#f3c56b" opacity="0.8"><circle cx="240" cy="220" r="3"/><circle cx="700" cy="200" r="2"/><circle cx="900" cy="320" r="3"/></g></svg>

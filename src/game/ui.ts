@@ -1,22 +1,30 @@
 import Phaser from "phaser";
+import { paintNight } from "./hud";
 import { theme } from "./theme";
 
-export function fillBackground(scene: Phaser.Scene): void {
-  const { width, height } = scene.scale;
-  scene.add.rectangle(width / 2, height / 2, width, height, theme.bg);
+export function fillBackground(scene: Phaser.Scene, key = "bg-title"): void {
+  paintNight(scene, key);
 }
 
 export function heading(scene: Phaser.Scene, title: string, sub = ""): void {
   scene.add
-    .text(48, 28, title, { fontFamily: theme.displayFont, fontSize: "36px", color: theme.ink })
+    .text(48, 56, title, {
+      fontFamily: theme.displayFont,
+      fontSize: "40px",
+      color: theme.ink,
+      stroke: "#1c140c",
+      strokeThickness: 5,
+    })
     .setOrigin(0, 0);
   if (sub) {
     scene.add
-      .text(48, 72, sub, {
+      .text(48, 108, sub, {
         fontFamily: theme.uiFont,
-        fontSize: "16px",
-        color: theme.muted,
-        wordWrap: { width: 1180 },
+        fontSize: "18px",
+        color: theme.ink,
+        stroke: "#1c140c",
+        strokeThickness: 3,
+        wordWrap: { width: 900 },
       })
       .setOrigin(0, 0);
   }
@@ -32,21 +40,41 @@ export function button(
   onClick: () => void,
   disabled?: string,
 ): void {
-  const fill = disabled ? 0x2a261f : theme.amber;
-  const background = scene.add.rectangle(x, y, width, height, fill);
+  const usingArt = scene.textures.exists("btn");
+  const background = usingArt
+    ? scene.add.image(x, y, disabled ? "btn-down" : "btn").setDisplaySize(width, height)
+    : scene.add.rectangle(x, y, width, height, disabled ? 0x2a261f : theme.amber);
   if (!disabled) {
     background.setInteractive({ useHandCursor: true });
-    background.on("pointerover", () => background.setFillStyle(theme.amberHover));
-    background.on("pointerout", () => background.setFillStyle(theme.amber));
-    background.on("pointerup", onClick);
+    background.on("pointerover", () => {
+      if (background instanceof Phaser.GameObjects.Image && scene.textures.exists("btn-hover")) {
+        background.setTexture("btn-hover").setDisplaySize(width, height);
+      }
+    });
+    background.on("pointerout", () => {
+      if (background instanceof Phaser.GameObjects.Image) background.setTexture("btn").setDisplaySize(width, height);
+      background.y = y;
+    });
+    background.on("pointerdown", () => {
+      if (background instanceof Phaser.GameObjects.Image && scene.textures.exists("btn-down")) {
+        background.setTexture("btn-down").setDisplaySize(width, height);
+      }
+      background.y = y + 3;
+    });
+    background.on("pointerup", () => {
+      background.y = y;
+      onClick();
+    });
+  } else if (background instanceof Phaser.GameObjects.Image) {
+    background.setAlpha(0.55);
   }
   scene.add
     .text(x, y, disabled ? `${label}\n${disabled}` : label, {
       fontFamily: theme.uiFont,
       fontSize: height > 56 ? "16px" : "18px",
-      color: disabled ? theme.muted : theme.inkDark,
+      color: theme.inkDark,
       align: "center",
-      wordWrap: { width: width - 24 },
+      wordWrap: { width: width - 28 },
     })
     .setOrigin(0.5);
 }
@@ -58,22 +86,41 @@ export function chip(
   width: number,
   height: number,
   label: string,
-  fill: number,
+  _fill: number,
   onClick?: () => void,
   selected = false,
-): Phaser.GameObjects.Rectangle {
-  const background = scene.add.rectangle(x, y, width, height, fill).setStrokeStyle(selected ? 3 : 1, theme.stroke);
+  artKey?: string,
+): Phaser.GameObjects.GameObject {
+  const background = scene.textures.exists("plaque")
+    ? scene.add.image(x, y, "plaque").setDisplaySize(width, height)
+    : scene.add.rectangle(x, y, width, height, theme.panel).setStrokeStyle(selected ? 3 : 1, theme.stroke);
+  if (background instanceof Phaser.GameObjects.Image && selected) background.setTint(0xffd27a);
   if (onClick) {
     background.setInteractive({ useHandCursor: true });
+    background.on("pointerover", () => {
+      if (background instanceof Phaser.GameObjects.Image) background.setTint(0xffe2a8);
+    });
+    background.on("pointerout", () => {
+      if (background instanceof Phaser.GameObjects.Image) {
+        if (selected) background.setTint(0xffd27a);
+        else background.clearTint();
+      }
+    });
     background.on("pointerup", onClick);
   }
+  const hasArt = Boolean(artKey && scene.textures.exists(artKey));
+  if (hasArt && artKey) {
+    scene.add.image(x - width / 2 + 28, y, artKey).setDisplaySize(height - 16, height - 12);
+  }
   scene.add
-    .text(x, y, label, {
+    .text(hasArt ? x + 16 : x, y, label, {
       fontFamily: theme.uiFont,
       fontSize: "14px",
       color: theme.ink,
+      stroke: "#1c140c",
+      strokeThickness: 2,
       align: "center",
-      wordWrap: { width: width - 12 },
+      wordWrap: { width: width - (hasArt ? 48 : 16) },
     })
     .setOrigin(0.5);
   return background;

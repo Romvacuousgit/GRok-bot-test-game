@@ -14,7 +14,7 @@ export class RosterScene extends Phaser.Scene {
   }
 
   create(): void {
-    fillBackground(this);
+    fillBackground(this, "bg-roster");
     let save = claimColdStorage(readSave(this));
     commit(this, save);
     const bag = new Set<string>();
@@ -22,11 +22,11 @@ export class RosterScene extends Phaser.Scene {
     let selected: string | null = null;
     let itemId: string | null = null;
     let trickId: string | null = save.tricks[0]?.instanceId ?? null;
-    let message = "Select up to 6 creatures. Then set the Walk, one item each, and one trick.";
+    let message = "Click creatures to pack up to 6. Then set the Walk: front fights first.";
 
     const draw = (): void => {
       this.children.removeAll(true);
-      fillBackground(this);
+      fillBackground(this, "bg-roster");
       save = readSave(this);
       heading(this, "Night Gate", message);
       save.collection.forEach((monster, index) => {
@@ -67,17 +67,18 @@ export class RosterScene extends Phaser.Scene {
             draw();
           },
           selected === monster.instanceId,
+          monster.cardId,
         );
       });
 
       this.add.text(560, 120, "Bag", { fontFamily: theme.uiFont, fontSize: "16px", color: theme.muted });
       const bagMonsters = save.collection.filter((monster) => bag.has(monster.instanceId));
       bagMonsters.forEach((monster, index) => {
-        chip(this, 640, 160 + index * 62, 180, 54, bagLabel(monster, save.items), theme.sideA, () => {
+        chip(this, 640, 160 + index * 62, 200, 54, bagLabel(monster, save.items), theme.sideA, () => {
           selected = monster.instanceId;
           message = `${cardInfo(monster.cardId).name} selected. Click a Walk slot.`;
           draw();
-        }, selected === monster.instanceId);
+        }, selected === monster.instanceId, monster.cardId);
       });
 
       this.add.text(880, 118, "Walk", { fontFamily: theme.uiFont, fontSize: "16px", color: theme.muted }).setOrigin(0, 0);
@@ -104,25 +105,27 @@ export class RosterScene extends Phaser.Scene {
             }
             draw();
           },
+          selected === id,
+          monster?.cardId,
         );
       });
 
       save.items.forEach((item, index) => {
         const info = cardInfo(item.cardId);
-        chip(this, 220 + index * 200, 560, 180, 48, `${info.name}\n${info.text}`, itemId === item.instanceId ? theme.amber : theme.panel, () => {
+        chip(this, 220 + index * 200, 560, 190, 56, `${info.name}\n${info.text}`, itemId === item.instanceId ? theme.amber : theme.panel, () => {
           itemId = item.instanceId;
           message = `${info.name}: ${info.text} Click a creature.`;
           draw();
-        }, itemId === item.instanceId);
+        }, itemId === item.instanceId, item.cardId);
       });
       save.tricks.forEach((trick, index) => {
         const info = cardInfo(trick.cardId);
         const on = trickId === trick.instanceId;
-        chip(this, 700 + index * 200, 560, 180, 48, `${on ? "Equipped" : "Trick"}\n${info.name}`, on ? theme.amber : theme.panel, () => {
+        chip(this, 700 + index * 200, 560, 180, 56, `${on ? "Equipped" : "Trick"}\n${info.name}`, on ? theme.amber : theme.panel, () => {
           trickId = on ? null : trick.instanceId;
           message = on ? "Trick removed." : `${info.name}: ${info.text} It fires once, on the next fight.`;
           draw();
-        });
+        }, false, trick.cardId);
       });
 
       button(this, 280, 660, 220, 44, "Back", () => this.scene.start(SCENE_KEYS.menu));

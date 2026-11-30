@@ -1,10 +1,17 @@
 import Phaser from "phaser";
-import { bootSave, commit } from "../session";
+import { artFiles } from "../assets";
 import { SCENE_KEYS } from "../sceneKeys";
+import { bootSave, commit } from "../session";
 
 export class BootScene extends Phaser.Scene {
   constructor() {
     super(SCENE_KEYS.boot);
+  }
+
+  preload(): void {
+    for (const [key, url] of Object.entries(artFiles)) {
+      this.load.image(key, url);
+    }
   }
 
   create(): void {
