@@ -144,7 +144,7 @@ export function startRun(
 export function assignWalk(save: SaveData, walk: (string | null)[]): SaveData {
   const run = active(save);
   if (walk.length !== 4) {
-    throw new Error("The Walk has 4 slots.");
+    throw new Error("A party list has 4 entries.");
   }
   const grave = new Set(run.graveyard.map((monster) => monster.instanceId));
   const bag = new Set(run.bag.map((monster) => monster.instanceId));
@@ -153,11 +153,14 @@ export function assignWalk(save: SaveData, walk: (string | null)[]): SaveData {
     if (!id) {
       continue;
     }
-    if (!bag.has(id) || grave.has(id)) {
-      throw new Error("Only bag creatures that are not in the Graveyard can walk.");
+    if (grave.has(id)) {
+      throw new Error("A Graveyard creature stays buried until something brings it back.");
+    }
+    if (!bag.has(id)) {
+      throw new Error("Only living bag creatures can join the party.");
     }
     if (seen.has(id)) {
-      throw new Error("A creature can only take one Walk slot.");
+      throw new Error("A creature can only join the party once.");
     }
     seen.add(id);
   }
@@ -177,7 +180,7 @@ export function fieldBlock(save: SaveData): string | null {
   if (trick?.cardId === "roll_call" && !run.trickSpent && run.graveyard.length > 0) {
     return null;
   }
-  return "No creature can walk, and nothing will revive one. The run is called home.";
+  return "No creature can fight, and nothing will bring one back. The run is called home.";
 }
 
 export function reachableNodes(save: SaveData): MapNode[] {
@@ -299,7 +302,7 @@ export function eventView(save: SaveData, nodeId: string, phase = ""): Prompt {
         {
           id: "take-card",
           label: "Take the card.",
-          detail: "Gain a Claim Ticket. At the start of a fight, it revives the top of your Graveyard to the back of the Walk, or to the bag if the Walk is full.",
+          detail: "Gain a Claim Ticket. It adds a card: draw 1 and gain 4 Block.",
         },
         { id: "take-tokens", label: "Take 2 tokens.", detail: "Gain 2 tokens." },
         { id: "leave", label: "Leave.", detail: "No effect." },
@@ -319,7 +322,7 @@ export function eventView(save: SaveData, nodeId: string, phase = ""): Prompt {
         },
         {
           id: "pay",
-          label: "Spend 2 tokens and walk on.",
+          label: "Spend 2 tokens and pass.",
           detail: "No fight. Spend 2 tokens.",
           ...(save.tokens < 2 ? { disabled: "Need 2 tokens." } : {}),
         },

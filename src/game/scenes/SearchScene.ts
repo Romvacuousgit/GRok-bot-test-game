@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { cardInfo } from "../../data";
+import { actionsForSource } from "../../sim/actions";
 import { showLark } from "../../flow/play";
 import { POUND_SEARCHES, beginFromSearch, planPound, type PoundSpot } from "../../flow/search";
 import { instruction } from "../hud";
@@ -35,9 +36,8 @@ export class SearchScene extends Phaser.Scene {
     const tricks: string[] = [];
     let searchesLeft = POUND_SEARCHES;
     let pending: PoundSpot | null = null;
-    let phase: "search" | "walk" = "search";
+    let phase: "search" | "party" = "search";
     const walk: (number | null)[] = [null, null, null, null];
-    let selected: number | null = null;
     let itemPick: number | null = null;
     const attachments: { monsterIndex: number; itemIndex: number }[] = [];
     let message = "Search the Pound for creatures to take with you.";
@@ -51,7 +51,7 @@ export class SearchScene extends Phaser.Scene {
         this.tweens.add({ targets: portrait, y: 548, duration: 1400, yoyo: true, repeat: -1 });
       }
       this.add
-        .text(160, 36, phase === "search" ? "Search the Pound" : "Set the Walk", {
+        .text(160, 36, phase === "search" ? "Search the Pound" : "Choose your party", {
           fontFamily: theme.displayFont,
           fontSize: "36px",
           color: "#f3c56b",
@@ -63,7 +63,7 @@ export class SearchScene extends Phaser.Scene {
         this,
         phase === "search"
           ? `Search the Pound for creatures to take with you. ${searchesLeft} searches left.`
-          : "Arrange your Walk: front fights first. Then open the gate.",
+          : "Choose up to 3 creatures. Order does not matter. Each one adds its two cards to your deck.",
         78,
       );
       this.add
@@ -81,12 +81,13 @@ export class SearchScene extends Phaser.Scene {
         drawSpots();
         drawKept();
         if (monsters.length >= 4) {
-          button(this, 1040, 650, 280, 52, "Set the Walk", () => {
-            phase = "walk";
-            for (let slot = 0; slot < 4; slot += 1) {
-              walk[slot] = slot < monsters.length ? slot : null;
-            }
-            message = "The left slot is the Front. It fights first.";
+          button(this, 1040, 650, 280, 52, "Choose your party", () => {
+            phase = "party";
+            walk[0] = 0;
+            walk[1] = monsters.length > 1 ? 1 : null;
+            walk[2] = monsters.length > 2 ? 2 : null;
+            walk[3] = null;
+            message = "Click a creature to add or remove it. Three is the most you can bring.";
             draw();
           });
         }
@@ -219,7 +220,7 @@ export class SearchScene extends Phaser.Scene {
         pending = null;
         message =
           monsters.length >= 4
-            ? "You have a bag. Search more, or set the Walk."
+            ? "You have a bag. Search more, or choose your party."
             : "It comes with you. Keep searching.";
         draw();
       });
@@ -236,20 +237,24 @@ export class SearchScene extends Phaser.Scene {
     };
 
     const drawWalk = (): void => {
+      const chosen = walk.filter((index): index is number => index !== null);
       monsters.forEach((cardId, index) => {
         const info = cardInfo(cardId);
-        const x = 180 + (index % 4) * 160;
-        const y = 200 + Math.floor(index / 4) * 90;
-        const plaque = this.add.image(x, y, "plaque").setDisplaySize(146, 72).setInteractive({ useHandCursor: true });
-        if (selected === index) plaque.setTint(0xffd27a);
-        if (this.textures.exists(cardId)) this.add.image(x - 48, y, cardId).setDisplaySize(40, 44);
-        const attached = attachments.find((link) => link.monsterIndex === index);
-        const itemId = attached ? items[attached.itemIndex] : undefined;
-        const itemName = itemId ? cardInfo(itemId).name : "";
+        const inParty = chosen.includes(index);
+        const column = index % 3;
+        const row = Math.floor(index / 3);
+        const x = 220 + column * 280;
+        const y = 210 + row * 150;
+        const plaque = this.add.image(x, y, "plaque").setDisplaySize(250, 130).setInteractive({ useHandCursor: true });
+        if (inParty) plaque.setTint(0xffd27a);
+        if (this.textures.exists(cardId)) this.add.image(x - 80, y - 10, cardId).setDisplaySize(48, 52);
+        const cards = actionsForSource(cardId)
+          .map((action) => `${action.name} (${action.cost})`)
+          .join("\n");
         this.add
-          .text(x + 16, y, `${info.name}\n${info.attack}/${info.health}${itemName ? `\n${itemName}` : ""}`, {
+          .text(x + 20, y, `${inParty ? "In party\n" : ""}${info.name}  ${info.health} HP\n${cards}`, {
             fontFamily: theme.uiFont,
-            fontSize: "13px",
+            fontSize: "14px",
             color: theme.ink,
             stroke: "#1c140c",
             strokeThickness: 2,
@@ -258,7 +263,7 @@ export class SearchScene extends Phaser.Scene {
           .setOrigin(0.5);
         plaque.on("pointerover", () => plaque.setTint(0xffe2a8));
         plaque.on("pointerout", () => {
-          if (selected === index) plaque.setTint(0xffd27a);
+          if (inParty) plaque.setTint(0xffd27a);
           else plaque.clearTint();
         });
         plaque.on("pointerup", () => {
@@ -275,34 +280,20 @@ export class SearchScene extends Phaser.Scene {
             draw();
             return;
           }
-          selected = index;
-          message = `${info.name} selected. Click a Walk slot. Front is the left slot.`;
-          draw();
-        });
-      });
-      walk.forEach((index, slot) => {
-        const x = 220 + slot * 200;
-        const cardId = index === null ? null : monsters[index];
-        const plaque = this.add.image(x, 420, "plaque").setDisplaySize(170, 70).setInteractive({ useHandCursor: true });
-        this.add
-          .text(x, 420, cardId ? `${slot === 0 ? "Front" : `Slot ${slot}`}\n${cardInfo(cardId).name}` : `${slot === 0 ? "Front" : `Slot ${slot}`}\nEmpty`, {
-            fontFamily: theme.uiFont,
-            fontSize: "15px",
-            color: theme.ink,
-            stroke: "#1c140c",
-            strokeThickness: 2,
-            align: "center",
-          })
-          .setOrigin(0.5);
-        plaque.on("pointerup", () => {
-          if (selected === null) {
-            walk[slot] = null;
-          } else {
-            for (let other = 0; other < 4; other += 1) {
-              if (walk[other] === selected) walk[other] = null;
+          const next = chosen.filter((entry) => entry !== index);
+          if (next.length === chosen.length) {
+            if (chosen.length >= 3) {
+              message = "Three creatures is the party limit. Remove one first.";
+              draw();
+              return;
             }
-            walk[slot] = selected;
+            next.push(index);
           }
+          walk[0] = next[0] ?? null;
+          walk[1] = next[1] ?? null;
+          walk[2] = next[2] ?? null;
+          walk[3] = null;
+          message = `${info.name} ${next.includes(index) ? "joins" : "leaves"} the party. Order does not matter.`;
           draw();
         });
       });
@@ -342,8 +333,8 @@ export class SearchScene extends Phaser.Scene {
           .setOrigin(0.5);
       }
       button(this, 1040, 640, 300, 56, "Open the gate", () => {
-        if (walk.every((slot) => slot === null)) {
-          message = "Put at least one creature in the Walk. The left slot is the Front.";
+        if (walk.every((entry) => entry === null)) {
+          message = "Choose at least one creature. Each one adds two cards to your deck.";
           draw();
           return;
         }

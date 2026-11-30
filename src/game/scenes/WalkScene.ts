@@ -1,10 +1,11 @@
 import Phaser from "phaser";
 import { cardInfo, encounterById } from "../../data";
-import { climbEncounter, fightRoom, hpOf, livingBag } from "../../flow/climb";
+import { climbEncounter, hpOf, livingBag } from "../../flow/climb";
 import { beginCombat } from "../../flow/field";
 import { assignWalk, calledHome, fieldBlock } from "../../flow/play";
-import { fightStats } from "../../sim";
-import { addTooltip, addTopBar, instruction, monsterCard, paintNight, tipForMonster } from "../hud";
+import { actionsForSource } from "../../sim/actions";
+import { hashSeed, intentFor, type Fighter } from "../../sim";
+import { addTopBar, instruction, paintNight } from "../hud";
 import { SCENE_KEYS } from "../sceneKeys";
 import { commit, readNav, readSave, setNav } from "../session";
 import { theme } from "../theme";
@@ -26,9 +27,8 @@ export class WalkScene extends Phaser.Scene {
       this.scene.start(SCENE_KEYS.menu);
       return;
     }
-    const walk = [...initial.run.walk];
-    let selected: string | null = null;
-    const room = fightRoom(initial, nav.nodeId);
+    const party = initial.run.walk.filter((id): id is string => id !== null).slice(0, 3);
+    let note = "Click a creature to add or remove it. Three is the most.";
 
     const draw = (): void => {
       this.children.removeAll(true);
@@ -37,7 +37,6 @@ export class WalkScene extends Phaser.Scene {
       const run = save.run;
       if (!run) return;
       addTopBar(this, save);
-      const tips = addTooltip(this);
       this.add.text(48, 56, "Before the fight", {
         fontFamily: theme.displayFont,
         fontSize: "32px",
@@ -45,96 +44,101 @@ export class WalkScene extends Phaser.Scene {
         stroke: "#1c140c",
         strokeThickness: 4,
       });
-      instruction(this, "Bring up to 3. They stand together. The first three slots enter the fight.", 96);
-      this.add.text(48, 124, `Enemy: ${room.lines.join("  ")}`, {
-        fontFamily: theme.uiFont,
-        fontSize: "16px",
-        color: theme.ink,
-        stroke: "#1c140c",
-        strokeThickness: 3,
-      });
+      instruction(this, "Your creatures' cards make up your deck. Play cards, then click an enemy to target it.", 96);
+      const encounterId = climbEncounter(save, nav.nodeId);
+      const encounter = encounterById(encounterId);
+      const enemies = encounter.slots.flatMap((slot) => (slot ? [slot] : [])).slice(0, 3);
+      const deck = deckSize(save, party);
       this.add
-        .text(300, 168, "Your Walk", {
-          fontFamily: theme.displayFont,
-          fontSize: "22px",
-          color: theme.ink,
-          stroke: "#1c140c",
-          strokeThickness: 3,
-        })
-        .setOrigin(0.5);
-      this.add
-        .text(980, 168, "Enemy Walk", {
-          fontFamily: theme.displayFont,
-          fontSize: "22px",
-          color: theme.ink,
-          stroke: "#1c140c",
-          strokeThickness: 3,
-        })
-        .setOrigin(0.5);
-      walk.forEach((id, slot) => {
-        const monster = run.bag.find((entry) => entry.instanceId === id);
-        const x = 80 + slot * 150;
-        if (!monster) {
-          this.add.image(x, 250, "plaque").setDisplaySize(132, 90);
-          this.add
-            .text(x, 250, slot === 0 ? "Front\nEmpty" : `Slot ${slot}\nEmpty`, {
-              fontFamily: theme.uiFont,
-              fontSize: "14px",
-              color: theme.ink,
-              align: "center",
-              stroke: "#1c140c",
-              strokeThickness: 2,
-            })
-            .setOrigin(0.5);
-          const hit = this.add.rectangle(x, 250, 132, 90, 0x000000, 0.001).setInteractive({ useHandCursor: true });
-          hit.on("pointerup", () => place(slot));
-          return;
-        }
-        const card = monsterCard(this, x, 270, monster, save.items, () => place(slot));
-        card.setScale(0.86);
-      });
-      const encounter = climbEncounter(save, nav.nodeId);
-      const enemy = enemySlots(encounter);
-      enemy.forEach((slot, index) => {
-        const x = 820 + index * 110;
-        if (!slot) return;
-        const artCard = monsterCard(
-          this,
-          x,
-          270,
-          { instanceId: `enc-${index}`, cardId: slot.cardId, attack: slot.attack, health: slot.health, trainCount: 0, fusionGeneration: 0 },
-          [],
-        );
-        artCard.setScale(0.78);
-      });
-      this.add.text(48, 430, "Click a bag creature, then a Walk slot. The left slot is the Front.", {
-        fontFamily: theme.uiFont,
-        fontSize: "16px",
-        color: theme.ink,
-        stroke: "#1c140c",
-        strokeThickness: 3,
-      });
-      livingBag(save).forEach((monster, index) => {
-        const x = 90 + index * 150;
-        const selectedNow = selected === monster.instanceId;
-        const chip = this.add.image(x, 510, "plaque").setDisplaySize(140, 64).setInteractive({ useHandCursor: true });
-        if (selectedNow) chip.setTint(0xffd27a);
-        if (this.textures.exists(monster.cardId)) this.add.image(x - 46, 510, monster.cardId).setDisplaySize(36, 40);
-        this.add.text(x + 16, 510, `${cardInfo(monster.cardId).name}\n${hpOf(monster, save.items)}/${fightStats(monster, save.items).health}`, {
+        .text(48, 128, note, {
           fontFamily: theme.uiFont,
-          fontSize: "13px",
+          fontSize: "16px",
           color: theme.ink,
           stroke: "#1c140c",
-          strokeThickness: 2,
-          align: "center",
-        }).setOrigin(0.5);
-        chip.on("pointerup", () => {
-          selected = monster.instanceId;
+          strokeThickness: 3,
+        })
+        .setOrigin(0, 0);
+      this.add
+        .text(48, 156, "Your creatures", {
+          fontFamily: theme.displayFont,
+          fontSize: "22px",
+          color: theme.ink,
+          stroke: "#1c140c",
+          strokeThickness: 3,
+        })
+        .setOrigin(0, 0);
+      livingBag(save).forEach((monster, index) => {
+        const info = cardInfo(monster.cardId);
+        const inParty = party.includes(monster.instanceId);
+        const x = 160 + (index % 3) * 210;
+        const y = 250 + Math.floor(index / 3) * 120;
+        const plaque = this.add.image(x, y, "plaque").setDisplaySize(190, 100).setInteractive({ useHandCursor: true });
+        if (inParty) plaque.setTint(0xffd27a);
+        if (this.textures.exists(monster.cardId)) this.add.image(x - 58, y, monster.cardId).setDisplaySize(40, 44);
+        const cards = actionsForSource(monster.cardId)
+          .map((action) => action.name)
+          .join(", ");
+        this.add
+          .text(x + 16, y, `${info.name}\n${hpOf(monster, save.items)}/${info.health} HP\n${cards}`, {
+            fontFamily: theme.uiFont,
+            fontSize: "13px",
+            color: theme.ink,
+            stroke: "#1c140c",
+            strokeThickness: 2,
+            align: "center",
+          })
+          .setOrigin(0.5);
+        plaque.on("pointerover", () => plaque.setTint(0xffe2a8));
+        plaque.on("pointerout", () => {
+          if (party.includes(monster.instanceId)) plaque.setTint(0xffd27a);
+          else plaque.clearTint();
+        });
+        plaque.on("pointerup", () => {
+          const at = party.indexOf(monster.instanceId);
+          if (at >= 0) party.splice(at, 1);
+          else if (party.length >= 3) {
+            note = "Three creatures is the party limit. Remove one first.";
+          } else {
+            party.push(monster.instanceId);
+            note = `${info.name} joins the party. Order does not matter.`;
+          }
           draw();
         });
-        chip.on("pointerover", () => tips.show(x, 500, tipForMonster(monster, save.items)));
-        chip.on("pointerout", () => tips.hide());
       });
+      this.add
+        .text(1080, 156, "Enemies", {
+          fontFamily: theme.displayFont,
+          fontSize: "22px",
+          color: theme.ink,
+          stroke: "#1c140c",
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5, 0);
+      const combatSeed = hashSeed(run.seed, "combat", nav.nodeId);
+      enemies.forEach((slot, index) => {
+        const info = cardInfo(slot.cardId);
+        const y = 230 + index * 100;
+        if (this.textures.exists(slot.cardId)) this.add.image(980, y, slot.cardId).setDisplaySize(48, 52).setFlipX(true);
+        const intent = intentFor(preview(slot.cardId, info.name, slot.health, slot.attack, index), 1, combatSeed);
+        this.add
+          .text(1020, y, `${info.name}\n${slot.health} HP\n${intent.label}`, {
+            fontFamily: theme.uiFont,
+            fontSize: "15px",
+            color: theme.ink,
+            stroke: "#1c140c",
+            strokeThickness: 3,
+          })
+          .setOrigin(0, 0.5);
+      });
+      this.add
+        .text(640, 520, `Deck: ${deck} cards. You will draw 5 and have 3 energy.`, {
+          fontFamily: theme.uiFont,
+          fontSize: "18px",
+          color: theme.ink,
+          stroke: "#1c140c",
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5);
       const block = fieldBlock(save);
       if (block) {
         button(this, 640, 620, 520, 56, `Called home\n${block}`, () => {
@@ -143,32 +147,50 @@ export class WalkScene extends Phaser.Scene {
         });
       } else {
         button(this, 640, 640, 280, 56, "Fight", () => {
-          const next = assignWalk(readSave(this), walk);
-          commit(this, next);
-          if (walk.every((id) => !id)) {
+          if (party.length === 0) {
+            note = "Choose at least one creature.";
+            draw();
             return;
           }
+          const lineup: (string | null)[] = [party[0] ?? null, party[1] ?? null, party[2] ?? null, null];
+          const next = assignWalk(readSave(this), lineup);
+          commit(this, next);
           setNav(this, { kind: "combat", nodeId: nav.nodeId, state: beginCombat(next, nav.nodeId) });
           this.scene.start(SCENE_KEYS.battle);
         });
       }
     };
-
-    const place = (slot: number): void => {
-      if (!selected) {
-        walk[slot] = null;
-      } else {
-        for (let other = 0; other < 4; other += 1) {
-          if (walk[other] === selected) walk[other] = null;
-        }
-        walk[slot] = selected;
-      }
-      draw();
-    };
     draw();
   }
 }
 
-function enemySlots(encounterId: string): ({ cardId: string; attack: number; health: number } | null)[] {
-  return encounterById(encounterId).slots;
+function deckSize(save: ReturnType<typeof readSave>, party: string[]): number {
+  const run = save.run;
+  if (!run) return 0;
+  let count = run.library.length;
+  if (run.equippedTrickId && !run.trickSpent) count += 1;
+  for (const id of party) {
+    const monster = run.bag.find((entry) => entry.instanceId === id);
+    if (!monster) continue;
+    count += actionsForSource(monster.cardId).length;
+    if (monster.attachedItemId) count += 1;
+  }
+  return count;
+}
+
+function preview(cardId: string, name: string, hp: number, attack: number, index: number): Fighter {
+  return {
+    id: `e${index}`,
+    side: "B",
+    cardId,
+    name,
+    hp,
+    maxHp: hp,
+    block: 0,
+    strength: 0,
+    weak: 0,
+    vulnerable: 0,
+    poison: 0,
+    attack,
+  };
 }

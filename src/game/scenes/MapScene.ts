@@ -124,7 +124,7 @@ export class MapScene extends Phaser.Scene {
     if (!save.hintsDismissed) {
       this.add.image(640, 360, "panel").setDisplaySize(780, 240).setInteractive();
       this.add
-        .text(640, 300, "The Front is the creature nearest the middle of a fight. It takes the hits.\nThe Walk is your four slots. You can reorder them before each fight.\nThe Graveyard keeps fainted creatures for this climb. They are not gone.", {
+        .text(640, 300, "You draw 5 cards and have 3 energy. An attack needs a target. Block resets at the start of your turn.\nEnemies show their intent before you play. A fainted creature's cards leave the deck.\nThe Graveyard keeps fainted creatures for this climb. They are not gone.", {
           fontFamily: theme.uiFont,
           fontSize: "18px",
           color: theme.ink,
